@@ -159,11 +159,11 @@ public partial class AirPlayWindow : Window
             var proc = GetProcAddress(_webviewModule, "CreateWebViewEnvironmentWithOptionsInternal");
             if (proc == IntPtr.Zero) throw new EntryPointNotFoundException("CreateWebViewEnvironmentWithOptionsInternal");
 
-            var existingArgs = Environment.GetEnvironmentVariable("COREWEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
+            var existingArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
             if (!existingArgs.Contains("--autoplay-policy=", StringComparison.OrdinalIgnoreCase))
             {
                 Environment.SetEnvironmentVariable(
-                    "COREWEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
                     string.IsNullOrWhiteSpace(existingArgs)
                         ? "--autoplay-policy=no-user-gesture-required"
                         : existingArgs + " --autoplay-policy=no-user-gesture-required");

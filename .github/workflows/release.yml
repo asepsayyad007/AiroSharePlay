@@ -84,13 +84,15 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          $portable = "release/AiroSharePlay-Portable-$tag-win-x64.exe"
+          $setup = "release/AiroSharePlay-Setup-$tag-win-x64.exe"
           $zip = "release/AiroSharePlay-$tag-win-x64.zip"
           $sums = "release/SHA256SUMS.txt"
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip $sums --clobber
+            gh release upload $tag $portable $setup $zip $sums --clobber
           } else {
-            gh release create $tag $zip $sums `
+            gh release create $tag $portable $setup $zip $sums `
               --target "${{ github.sha }}" `
               --title "AiroSharePlay $tag" `
               --generate-notes

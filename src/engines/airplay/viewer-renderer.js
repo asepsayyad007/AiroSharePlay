@@ -1,30 +1,28 @@
 // Adapted from TwinDesk shared/airplay/viewer-renderer.js (GPL-3.0).
-// Decodes H.264 (WebCodecs VideoDecoder) and AAC-ELD / AAC-LC (WebCodecs AudioDecoder) or ALAC (alac.js)
-// streamed over WebSocket from airplay-bridge.py, with optional WebView2 host messaging.
+// Decodes H.264 (WebCodecs VideoDecoder -> zero-copy WebGL2 GPU texture + VSync presentation)
+// and AAC-ELD / AAC-LC (WebCodecs AudioDecoder) or ALAC (alac.js), streamed over WebSocket.
 'use strict';
 
-const LEAD = 0.06;
-const MUSIC_LEAD = 0.3;
+const LEAD = 0.04;
+const MUSIC_LEAD = 0.25;
 const snd = { ctx: null, gain: null, dec: null, alac: null, key: '', next: 0, seq: -1, broken: false, music: false, muted: false, off: false, vol: null, bad: 0 };
 
-const isStandalone = !!((window.chrome && window.chrome.webview) || new URLSearchParams(location.search).has('standalone'));
-function postHost(msg) {
-  if (!isStandalone) return;
-  sendCtrl(msg);
+function ensureAudioContext(rate) {
+  if (!snd.ctx) {
+    snd.ctx = new AudioContext({ latencyHint: snd.music ? 'playback' : 'interactive', sampleRate: rate || 44100 });
+    snd.gain = snd.ctx.createGain();
+    snd.gain.connect(snd.ctx.destination);
+    applyGain();
+  }
+  if (snd.ctx.state === 'suspended') {
+    snd.ctx.resume().catch(() => {});
+  }
+  return snd.ctx;
 }
 
-const soundPill = document.getElementById('sound-pill');
-function updateSoundPill() {
-  soundPill.hidden = !(snd.ctx && snd.ctx.state === 'suspended' && !snd.muted && !snd.off);
-}
-function resumeAudio() {
-  if (snd.ctx && snd.ctx.state === 'suspended') {
-    snd.ctx.resume().then(updateSoundPill).catch(() => {});
-  }
-}
-soundPill.addEventListener('click', resumeAudio);
-document.addEventListener('pointerdown', resumeAudio);
-document.addEventListener('keydown', resumeAudio);
+ensureAudioContext(44100);
+document.addEventListener('pointerdown', () => ensureAudioContext(44100));
+document.addEventListener('keydown', () => ensureAudioContext(44100));
 
 function audioDecoder(ct, spf) {
   if (snd.dec) { try { snd.dec.close(); } catch (_) {} }
@@ -52,22 +50,14 @@ function audioDecoder(ct, spf) {
 }
 
 function play(planes, rate) {
-  if (!snd.ctx) {
-    snd.ctx = new AudioContext({ latencyHint: snd.music ? 'playback' : 'interactive', sampleRate: rate });
-    snd.gain = snd.ctx.createGain();
-    snd.gain.connect(snd.ctx.destination);
-    applyGain();
-    snd.ctx.addEventListener('statechange', updateSoundPill);
-    updateSoundPill();
-  }
-  const c = snd.ctx;
+  const c = ensureAudioContext(rate);
   if (c.state === 'suspended') return;
   const n = planes[0].length;
   const buf = c.createBuffer(planes.length, n, rate);
   planes.forEach((p, i) => buf.copyToChannel(p, i));
   const lead = snd.music ? MUSIC_LEAD : LEAD;
   const now = c.currentTime;
-  if (snd.next < now || snd.next > now + lead * 4) snd.next = now + lead;
+  if (snd.next < now || snd.next > now + lead * 5) snd.next = now + lead;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.connect(snd.gain);
@@ -103,22 +93,12 @@ function volume(db) {
 }
 function applyGain() {
   if (snd.gain) snd.gain.gain.value = snd.muted || snd.off ? 0 : (snd.vol != null ? snd.vol : 1);
-  updateSoundPill();
 }
 
 const bar = {
-  pop: document.getElementById('pop'),
-  full: document.getElementById('full'),
   mute: document.getElementById('mute'),
-  prev: document.getElementById('prev'),
-  play: document.getElementById('play'),
-  next: document.getElementById('next'),
   stop: document.getElementById('stop'),
 };
-
-if (isStandalone) {
-  bar.pop.hidden = true;
-}
 
 let idleTimer = 0;
 function awake() {
@@ -127,46 +107,33 @@ function awake() {
   idleTimer = setTimeout(() => {
     if (!document.getElementById('bar').matches(':hover')) document.body.classList.add('idle');
     else awake();
-  }, 2500);
+  }, 2200);
 }
 document.addEventListener('mousemove', awake);
 document.addEventListener('keydown', awake);
 awake();
 
-function toggleFull() {
-  if (isStandalone) {
-    postHost({ t: 'fullscreen', mode: 'toggle' });
-    return;
-  }
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen().catch(() => {});
-  } else {
-    document.exitFullscreen().catch(() => {});
-  }
+const isStandalone = !!((window.chrome && window.chrome.webview) || new URLSearchParams(location.search).has('standalone'));
+function postHost(msg) {
+  if (!isStandalone) return;
+  sendCtrl(msg);
 }
-window.__airplaySetFullscreen = (on) => {
-  bar.full.classList.toggle('is', !!on);
-  bar.full.title = on ? 'Leave full screen (Esc)' : 'Full screen (F11)';
-};
-document.addEventListener('fullscreenchange', () => {
-  const on = !!document.fullscreenElement;
-  window.__airplaySetFullscreen(on);
-});
+
+function toggleFull() {
+  if (isStandalone) { postHost({ t: 'fullscreen', mode: 'toggle' }); return; }
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F11' && !snd.music) { e.preventDefault(); toggleFull(); }
   else if (e.key === 'Escape' && isStandalone) { postHost({ t: 'fullscreen', mode: 'exit' }); }
 });
-bar.full.addEventListener('click', toggleFull);
 document.getElementById('c').addEventListener('dblclick', () => { if (!snd.music) toggleFull(); });
-bar.pop.addEventListener('click', () => {
-  const w = Math.min(480, Math.round(screen.availWidth * 0.85));
-  const h = Math.min(880, Math.round(screen.availHeight * 0.85));
-  window.open(location.href, 'nekodrop-airplay-win', `popup=yes,width=${w},height=${h},menubar=no,toolbar=no,location=no,status=no`);
-});
+
 bar.mute.addEventListener('click', () => {
   snd.muted = !snd.muted;
   bar.mute.classList.toggle('is', snd.muted);
-  bar.mute.title = snd.muted ? 'Sound off' : 'Sound';
+  bar.mute.title = snd.muted ? 'Audio muted' : 'Audio';
   applyGain();
 });
 
@@ -175,7 +142,64 @@ const wait = document.getElementById('wait');
 const waitTitle = document.getElementById('wait-title');
 const waitSub = document.getElementById('wait-sub');
 const artImg = document.getElementById('art');
-const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+
+// Zero-copy WebGL2 GPU texture presenter (falls back to 2D canvas if needed).
+function createPresenter(cvs) {
+  const gl = cvs.getContext('webgl2', { alpha: false, desynchronized: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (gl) {
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, '#version 300 es\nconst vec2 p[4]=vec2[](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));out vec2 uv;void main(){vec2 v=p[gl_VertexID];uv=vec2((v.x+1.0)*0.5,1.0-(v.y+1.0)*0.5);gl_Position=vec4(v,0,1);}');
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, '#version 300 es\nprecision mediump float;uniform sampler2D t;in vec2 uv;out vec4 o;void main(){o=texture(t,uv);}');
+    gl.compileShader(fs);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return (frame) => {
+      gl.viewport(0, 0, cvs.width, cvs.height);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+  }
+  const ctx2d = cvs.getContext('2d', { alpha: false, desynchronized: true });
+  return (frame) => ctx2d.drawImage(frame, 0, 0);
+}
+
+const presentFrame = createPresenter(canvas);
+let pendingFrame = null;
+let rafScheduled = false;
+
+function schedulePresent(frame) {
+  if (pendingFrame) { try { pendingFrame.close(); } catch (_) {} }
+  pendingFrame = frame;
+  if (rafScheduled) return;
+  rafScheduled = true;
+  requestAnimationFrame(() => {
+    rafScheduled = false;
+    const f = pendingFrame;
+    pendingFrame = null;
+    if (!f) return;
+    try {
+      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
+        canvas.width = f.displayWidth;
+        canvas.height = f.displayHeight;
+        postHost({ t: 'resize', w: f.displayWidth, h: f.displayHeight });
+      }
+      presentFrame(f);
+      wait.hidden = true;
+    } finally {
+      try { f.close(); } catch (_) {}
+    }
+  });
+}
+
 let dec = null;
 let cfg = null;
 let needKey = true;
@@ -183,18 +207,10 @@ let frameSeq = 0;
 
 function makeDecoder() {
   if (dec) { try { dec.close(); } catch (_) {} }
+  if (pendingFrame) { try { pendingFrame.close(); } catch (_) {} pendingFrame = null; }
   if (typeof VideoDecoder === 'undefined') return;
   dec = new VideoDecoder({
-    output: (f) => {
-      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
-        canvas.width = f.displayWidth;
-        canvas.height = f.displayHeight;
-        postHost({ t: 'resize', w: f.displayWidth, h: f.displayHeight });
-      }
-      ctx.drawImage(f, 0, 0);
-      f.close();
-      wait.hidden = true;
-    },
+    output: schedulePresent,
     error: (e) => { console.warn('[airplay] decoder', e && e.message); dec = null; needKey = true; },
   });
   try {
@@ -203,6 +219,7 @@ function makeDecoder() {
     dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
   }
   needKey = true;
+  frameSeq = 0;
 }
 
 function handleJson(m) {
@@ -210,6 +227,7 @@ function handleJson(m) {
     snd.music = !m.mirroring;
     snd.seq = -1;
     snd.next = 0;
+    ensureAudioContext(44100);
     document.body.classList.toggle('music', snd.music);
     document.title = m.name ? `AirPlay · ${m.name}` : 'AirPlay';
     wait.hidden = false;
@@ -239,8 +257,10 @@ function handleJson(m) {
     snd.next = 0;
   } else if (m.t === 'end') {
     if (dec) { try { dec.close(); } catch (_) {} dec = null; }
+    if (pendingFrame) { try { pendingFrame.close(); } catch (_) {} pendingFrame = null; }
     cfg = null;
     needKey = true;
+    frameSeq = 0;
     document.body.classList.remove('music');
     document.title = 'AirPlay';
     artImg.classList.remove('has');
@@ -256,9 +276,6 @@ function sendCtrl(msg) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 bar.stop.addEventListener('click', () => sendCtrl({ t: 'stop' }));
-bar.prev.addEventListener('click', () => sendCtrl({ t: 'dacp', cmd: 'previtem' }));
-bar.play.addEventListener('click', () => sendCtrl({ t: 'dacp', cmd: 'playpause' }));
-bar.next.addEventListener('click', () => sendCtrl({ t: 'dacp', cmd: 'nextitem' }));
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -277,8 +294,8 @@ function connect() {
       const key = buf[1] === 1;
       if (needKey && !key) return;
       needKey = false;
-      const qLimit = frameSeq < 90 ? 60 : 8;
-      if (dec.decodeQueueSize > qLimit && !key) { needKey = true; return; }
+      // Never drop normal Wi-Fi bursts; only shed frames if decoder backs up severely.
+      if (dec.decodeQueueSize > 45 && !key) { needKey = true; return; }
       try {
         dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: (frameSeq++) * 16667, data: buf.subarray(2) }));
       } catch (_) { needKey = true; }
