@@ -15,11 +15,12 @@ if (-not (Test-Path $py)) { $py = "python" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $py -X utf8 -c @"
-import socket, sys, time
+import socket, sys, time, urllib.request
 sys.path.insert(0, r'$(Join-Path $root 'dist\engines\airplay')')
 from viewer_server import ViewerServer, _read_ws_frame
 
-vs = ViewerServer(static_dir=r'$(Join-Path $root 'dist\engines\airplay')', want_port=48973)
+stopped = []
+vs = ViewerServer(static_dir=r'$(Join-Path $root 'dist\engines\airplay')', want_port=48973, on_control=lambda m: stopped.append(m))
 p = vs.start()
 vs.send_json({'t': 'mode', 'mirroring': True, 'name': 'iPhone'})
 vs.send_json({'t': 'config', 'codec': 'avc1.42c01f', 'avcC': 'AAAA'})
@@ -33,8 +34,13 @@ while b'\r\n\r\n' not in hdr:
     hdr += ws.recv(1)
 frames = [_read_ws_frame(ws)[1] for _ in range(4)]
 assert frames[2] == b'\x02\x01IDR' and frames[3] == b'\x02\x00P1', frames
+req = urllib.request.Request(f'http://127.0.0.1:{p}/stop', method='POST', data=b'')
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+with opener.open(req, timeout=2) as resp:
+    assert resp.status == 204
+assert stopped == [{'t': 'stop'}], stopped
 ws.close(); vs.stop()
-print('PASS: AirPlay GOP replay')
+print('PASS: AirPlay GOP replay + POST /stop')
 "@
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Running AiroSharePlay UI self-test..."

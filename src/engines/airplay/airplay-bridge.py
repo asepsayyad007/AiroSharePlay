@@ -92,8 +92,10 @@ class AirPlayWorker:
 
     def _on_viewer_control(self, msg: dict) -> None:
         t = msg.get("t")
-        if t == "stop" and self.rx is not None:
-            self.rx.end()
+        if t == "stop":
+            if self.rx is not None:
+                self.rx.end()
+            emit("airplay_end")
         elif t == "dacp" and self.rx is not None and self.rx.active and self.rx.active.dacp:
             cmd = str(msg.get("cmd", ""))
             threading.Thread(target=dacp_send, args=(self.rx.active.dacp, cmd), daemon=True).start()

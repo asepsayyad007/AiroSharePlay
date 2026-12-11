@@ -155,6 +155,17 @@ class ViewerServer:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def do_POST(self):
+                if self.path.split("?", 1)[0] == "/stop":
+                    self.send_response(204)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    srv_ref.on_control({"t": "stop"})
+                    return
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def _handle_ws(self):
                 key = self.headers.get("Sec-WebSocket-Key")
                 if not key:

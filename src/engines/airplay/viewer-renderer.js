@@ -275,7 +275,10 @@ let ws = null;
 function sendCtrl(msg) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
-bar.stop.addEventListener('click', () => sendCtrl({ t: 'stop' }));
+bar.stop.addEventListener('click', () => {
+  sendCtrl({ t: 'stop' });
+  fetch('/stop', { method: 'POST', keepalive: true }).catch(() => {});
+});
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
