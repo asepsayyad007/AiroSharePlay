@@ -11,8 +11,9 @@ release/
 
 # Python caches & runtime artifacts
 __pycache__/
-*.py[cod]
+*.py[co]
 *$py.class
+!runtime/**/*.pyd
 
 # IDE / OS
 .vs/
