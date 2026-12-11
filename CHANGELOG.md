@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1
+- Replaced AirPlay viewer 2D canvas blitting with zero-copy WebGL2 GPU texture upload + `requestAnimationFrame` VSync presentation, tuned WebCodecs latency/shedding, and OpenSSL AES-128 CTR acceleration (`libcrypto-3.dll`).
+- Auto-enabled WebView2 AirPlay audio (`--autoplay-policy=no-user-gesture-required` + automatic `AudioContext` resume) without requiring a click-to-enable prompt.
+- Simplified AirPlay viewer overlay controls to **Audio** and **Stop**, with immediate window closure on Stop click via both WebSocket and `POST /stop`.
+- Replaced the rotating triangle radar wedge with smooth circular concentric sonar ripples.
+- Added native Windows **Portable** (`AiroSharePlay-Portable-v0.1.1-win-x64.exe`) and GUI **Setup** (`AiroSharePlay-Setup-v0.1.1-win-x64.exe`) executables with single-instance window activation.
+
 ## v0.1.0
 - Initial public release of **AiroSharePlay**.
 - Unified `.NET 8` WPF shell with Dark, Light, and System themes plus tray integration.

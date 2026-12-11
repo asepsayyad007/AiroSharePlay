@@ -1,6 +1,6 @@
 param(
     [string]$Target = "$env:ProgramFiles\AiroSharePlay",
-    [string]$Version = '0.1.0',
+    [string]$Version = '0.1.1',
     [switch]$Silent
 )
 $ErrorActionPreference = 'Stop'
