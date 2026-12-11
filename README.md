@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ## Releases & CI
 
 - `.github/workflows/ci.yml`: Runs Solution build, `.NET` unit/RTSP tests, `airplay-bridge.py --selftest`, `AiroSharePlayService --selftest`, WebSocket GOP + `POST /stop` tests, and `--ui-selftest` on every push and pull request.
-- `.github/workflows/release.yml`: Automatically builds, tests, packages `AiroSharePlay-Portable-v<version>-win-x64.exe`, `AiroSharePlay-Setup-v<version>-win-x64.exe`, `AiroSharePlay-v<version>-win-x64.zip`, and `SHA256SUMS.txt`, and publishes a formatted GitHub Release page using the matching section of [CHANGELOG.md](CHANGELOG.md).
+- `.github/workflows/release.yml`: Triggered on `v*` tag pushes (or `workflow_dispatch`) — builds, tests, packages `AiroSharePlay-Portable-v<version>-win-x64.exe`, `AiroSharePlay-Setup-v<version>-win-x64.exe`, `AiroSharePlay-v<version>-win-x64.zip`, and `SHA256SUMS.txt`, and publishes a formatted GitHub Release page using the matching section of [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
