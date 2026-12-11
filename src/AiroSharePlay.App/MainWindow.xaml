@@ -401,20 +401,18 @@
               <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0">
                 <StackPanel>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                    <Border Width="44" Height="44" CornerRadius="10" Background="#1AFF7733" BorderBrush="#35FF7733" BorderThickness="1" Padding="6" Margin="0,0,12,0">
-                      <Image Source="Assets/airoshare-icon.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="44" Height="44" CornerRadius="10" Background="#1A00A8FF" BorderBrush="#3500A8FF" BorderThickness="1" Padding="6" Margin="0,0,12,0">
+                      <Image Source="Assets/airosync-icon.png" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="AiroShare" FontSize="14.5" FontWeight="Bold"/>
-                      <TextBlock Text="Home Media &amp; File Server" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                      <TextBlock Text="AiroSync" FontSize="14.5" FontWeight="Bold"/>
+                      <TextBlock Text="Local Device Sync Suite" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
                     </StackPanel>
                   </StackPanel>
-                  <TextBlock Text="Stream movies, music, and files locally over Wi-Fi to Smart TVs, VLC, and mobile devices with zero cloud."
+                  <TextBlock Text="High-speed Wi-Fi file transfers, universal clipboard sync, remote trackpad, and zero-cloud PC control."
                              FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                   <WrapPanel>
-                    <Button Style="{StaticResource PrimaryBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/search?query=AiroShare" Margin="0,0,8,0" Click="OpenUrl_Click"/>
-                    <Button Style="{StaticResource GhostBtn}" Content="Website" Tag="https://airoshare.bootstrapx007.online/" Margin="0,0,8,0" Click="OpenUrl_Click"/>
-                    <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007/AiroShare" Click="OpenUrl_Click"/>
+                    <Button Style="{StaticResource PrimaryBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/detail/9MXVQTC36LTS" Click="OpenUrl_Click"/>
                   </WrapPanel>
                 </StackPanel>
               </Border>
