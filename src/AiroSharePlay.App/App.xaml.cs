@@ -42,6 +42,14 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+            AppLogger.Write("fatal", ev.ExceptionObject?.ToString() ?? "Unknown AppDomain exception");
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            AppLogger.Write("fatal-ui", ev.Exception.ToString());
+            ev.Handled = false;
+        };
+
         if (e.Args.Contains("--ui-selftest", StringComparer.Ordinal))
         {
             Environment.ExitCode = RunUiSelfTest();
@@ -50,14 +58,19 @@ public partial class App : Application
         }
 
         _singleInstance = new Mutex(true, @"Local\airoshareplay-ui", out bool isFirst);
+        AppLogger.Write("ui", $"OnStartup pid={Environment.ProcessId} isFirst={isFirst}");
         if (!isFirst)
         {
             try
             {
                 using var sig = EventWaitHandle.OpenExisting(@"Local\airoshareplay-show");
                 sig.Set();
+                AppLogger.Write("ui", "Signaled existing instance to show window");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLogger.Write("ui", $"Signal existing instance failed: {ex.Message}");
+            }
             Shutdown();
             return;
         }
@@ -358,7 +371,10 @@ public partial class App : Application
         }
         _mainWindow.Show();
         if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
+        _mainWindow.Topmost = true;
         _mainWindow.Activate();
+        _mainWindow.Topmost = false;
+        AppLogger.Write("ui", $"ShowMainWindow visible={_mainWindow.IsVisible}");
         TriggerNearbyScan();
     }
 
