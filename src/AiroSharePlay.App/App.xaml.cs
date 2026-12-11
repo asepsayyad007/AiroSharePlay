@@ -1,0 +1,433 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Threading;
+using AiroSharePlay.Core;
+using Forms = System.Windows.Forms;
+
+namespace AiroSharePlay.App;
+
+public partial class App : Application
+{
+    Mutex? _singleInstance;
+    Forms.NotifyIcon? _tray;
+    ResourceDictionary? _themeDict;
+    ResourceDictionary? _stylesDict;
+    MainWindow? _mainWindow;
+    AirPlayWindow? _airPlayWindow;
+    DispatcherTimer? _watchdogTimer;
+    DispatcherTimer? _sweepTimer;
+
+    int _awdlIndex = -1;
+    string _lastRadio = "";
+    bool _restartingAirDrop;
+
+    public AppSettings Settings { get; private set; } = new();
+    public ServiceBridge Service { get; } = new();
+    public AirDropEngine AirDrop { get; } = new();
+    public AirPlayEngine AirPlay { get; } = new();
+
+    public ObservableCollection<PeerDevice> Peers { get; } = [];
+    public ObservableCollection<TransferOffer> Offers { get; } = [];
+
+    public bool ServiceConnected { get; private set; }
+    public bool RadioOn { get; private set; }
+    public int Channel { get; private set; }
+    public bool BeaconUnavailable { get; private set; }
+    public int ContactsOnlyCount { get; private set; }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        if (e.Args.Contains("--ui-selftest", StringComparer.Ordinal))
+        {
+            Environment.ExitCode = RunUiSelfTest();
+            Shutdown(Environment.ExitCode);
+            return;
+        }
+
+        _singleInstance = new Mutex(true, @"Local\airoshareplay-ui", out bool isFirst);
+        if (!isFirst)
+        {
+            Shutdown();
+            return;
+        }
+
+        Settings = SettingsStore.Load();
+        ApplyTheme();
+
+        WireService();
+        WireAirDrop();
+        WireAirPlay();
+        InitTray();
+
+        Service.Start();
+        ApplySettings(syncRadioMode: false);
+
+        _watchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _watchdogTimer.Tick += async (_, _) => await RunWatchdogAsync();
+        _watchdogTimer.Start();
+
+        _sweepTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _sweepTimer.Tick += (_, _) => PeerRosterLogic.SweepStale(Peers, TimeSpan.FromSeconds(15));
+        _sweepTimer.Start();
+
+        ShowMainWindow();
+    }
+
+    public void ApplyTheme()
+    {
+        bool dark = NativeBackdrop.IsDarkPreferred(Settings.ThemeMode);
+        var freshTheme = new ResourceDictionary
+        {
+            Source = new Uri(dark ? "Themes/Dark.xaml" : "Themes/Light.xaml", UriKind.Relative)
+        };
+        if (_themeDict is not null) Resources.MergedDictionaries.Remove(_themeDict);
+        Resources.MergedDictionaries.Insert(0, freshTheme);
+        _themeDict = freshTheme;
+
+        if (_stylesDict is null)
+        {
+            _stylesDict = new ResourceDictionary { Source = new Uri("Themes/Styles.xaml", UriKind.Relative) };
+            Resources.MergedDictionaries.Add(_stylesDict);
+        }
+        if (_mainWindow is not null) NativeBackdrop.ApplyWindowChrome(_mainWindow, dark);
+    }
+
+    void WireService()
+    {
+        Service.Connected += ok => Dispatcher.BeginInvoke(() =>
+        {
+            ServiceConnected = ok;
+            if (!ok) RadioOn = false;
+            _mainWindow?.RefreshStatus();
+        });
+        Service.State += o => Dispatcher.BeginInvoke(() =>
+        {
+            var radio = (string?)o["radio"] ?? "";
+            if (radio == "on" && _lastRadio != "on" && _lastRadio != "" && Settings.AirDropEnabled)
+                _ = RestartAirDropAsync();
+            _lastRadio = radio;
+            RadioOn = radio == "on";
+            Channel = (int?)o["channel"] ?? 0;
+            if (RadioOn && Settings.AirDropEnabled && !AirDrop.Running)
+                _ = RestartAirDropAsync();
+            _mainWindow?.RefreshStatus();
+        });
+    }
+
+    void WireAirDrop()
+    {
+        AirDrop.Log += line => AppLogger.Write("airdrop", line);
+        AirDrop.Event += (proc, o) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!AirDrop.IsCurrent(proc)) return;
+            HandleAirDropEvent(o);
+        });
+    }
+
+    void HandleAirDropEvent(JsonObject o)
+    {
+        var ev = (string?)o["event"] ?? "";
+        var id = (string?)o["id"] ?? "";
+        switch (ev)
+        {
+            case "ready":
+                Peers.Clear();
+                BeaconUnavailable = false;
+                ContactsOnlyCount = 0;
+                if (_mainWindow is { IsVisible: true }) AirDrop.Look(true);
+                _mainWindow?.RefreshStatus();
+                break;
+            case "looking":
+            {
+                bool on = o["on"]?.GetValue<bool>() ?? false;
+                bool? beacon = o["beacon"]?.GetValue<bool>();
+                BeaconUnavailable = on && beacon == false;
+                _mainWindow?.RefreshStatus();
+                break;
+            }
+            case "unwilling":
+                ContactsOnlyCount = Math.Max(0, (int?)o["count"] ?? 0);
+                _mainWindow?.RefreshStatus();
+                break;
+            case "peer":
+                PeerRosterLogic.Upsert(Peers, id, (string?)o["name"] ?? "Apple Device", (string?)o["model"] ?? "");
+                break;
+            case "peer_gone":
+                Peers.FirstOrDefault(p => p.Id == id)?.MarkStale();
+                break;
+            case "asked":
+            {
+                Service.Touch();
+                var sender = (string?)o["sender"] ?? "Apple Device";
+                var files = o["files"] as JsonArray;
+                int count = files?.Count ?? ((int?)o["links"] ?? 1);
+                var summary = count == 1 && files?[0]?["name"]?.GetValue<string>() is { } fn ? fn : $"{count} item(s)";
+                var offer = new TransferOffer
+                {
+                    Id = id,
+                    Sender = sender,
+                    Summary = summary,
+                    IsPendingDecision = !Settings.AirDropAutoAccept,
+                    Status = Settings.AirDropAutoAccept ? "Receiving..." : "Wants to send files",
+                };
+                Offers.Insert(0, offer);
+                ShowMainWindow();
+                break;
+            }
+            case "incoming":
+                if (Offers.FirstOrDefault(x => x.Id == id) is { } inc)
+                {
+                    inc.IsPendingDecision = false;
+                    inc.Progress = Math.Clamp((double?)o["percent"] ?? 0, 0, 100);
+                    inc.Status = $"Receiving... {inc.Progress:0}%";
+                }
+                break;
+            case "stored":
+                Service.TransferDone();
+                if (Offers.FirstOrDefault(x => x.Id == id) is { } done)
+                {
+                    done.IsPendingDecision = false;
+                    done.IsActive = false;
+                    done.IsCompleted = true;
+                    done.Progress = 100;
+                    done.SavedFolder = (string?)o["folder"] ?? Settings.SaveFolder;
+                    done.Status = "Saved";
+                }
+                break;
+            case "lost":
+                if (Offers.FirstOrDefault(x => x.Id == id) is { } lost)
+                    Offers.Remove(lost);
+                break;
+            case "send":
+            {
+                var state = (string?)o["state"] ?? "";
+                var peerId = (string?)o["peer"] ?? "";
+                var peer = Peers.FirstOrDefault(p => p.Id == peerId);
+                if (peer is null) break;
+                if (state == "sending")
+                {
+                    peer.Busy = true;
+                    peer.Progress = Math.Clamp((double?)o["percent"] ?? 0, 0, 100);
+                    peer.Status = $"Sending {peer.Progress:0}%";
+                }
+                else
+                {
+                    peer.Busy = false;
+                    peer.Progress = 0;
+                    peer.Status = state is "done" or "sent" ? "Sent!" : $"Transfer {state}";
+                    Service.TransferDone();
+                }
+                break;
+            }
+        }
+    }
+
+    void WireAirPlay()
+    {
+        AirPlay.Log += line => AppLogger.Write("airplay", line);
+        AirPlay.ReceiverError += msg => AppLogger.Write("airplay-err", msg);
+        AirPlay.Ready += url => Dispatcher.BeginInvoke(() => _airPlayWindow?.LoadUrl(url));
+        AirPlay.SessionOpened += (url, name, mirroring) => Dispatcher.BeginInvoke(() =>
+        {
+            ShowAirPlayWindow(url, name, mirroring);
+            _mainWindow?.RefreshStatus();
+        });
+        AirPlay.SessionUpdated += (url, name, mirroring) => Dispatcher.BeginInvoke(() =>
+        {
+            _airPlayWindow?.LoadUrl(url);
+            _airPlayWindow?.SetSession(name, mirroring);
+            _mainWindow?.RefreshStatus();
+        });
+        AirPlay.VideoResized += (w, h) => Dispatcher.BeginInvoke(() => _airPlayWindow?.FitVideoSize(w, h));
+        AirPlay.FullscreenRequested += mode => Dispatcher.BeginInvoke(() => _airPlayWindow?.HandleFullscreen(mode));
+        AirPlay.SessionEnded += () => Dispatcher.BeginInvoke(() =>
+        {
+            _airPlayWindow?.CloseOnSessionEnd();
+            _mainWindow?.RefreshStatus();
+        });
+    }
+
+    public void ApplySettings(bool syncRadioMode = false)
+    {
+        AirPlay.Apply(Settings);
+        if (syncRadioMode) _ = Service.SetModeAsync(Settings.AirDropMode);
+        if (!Settings.AirDropEnabled) _ = AirDrop.StopAsync();
+        else if (AirDrop.Running) AirDrop.Apply(Settings);
+        else _ = RestartAirDropAsync();
+    }
+
+    async Task RestartAirDropAsync()
+    {
+        if (_restartingAirDrop || !Settings.AirDropEnabled) return;
+        _restartingAirDrop = true;
+        try
+        {
+            await AirDrop.StopAsync();
+            if (!Settings.AirDropEnabled) return;
+            _awdlIndex = await Task.Run(AirDropEngine.GetAwdlInterfaceIndex);
+            await AirDrop.StartAsync(Settings);
+            if (_mainWindow is { IsVisible: true }) AirDrop.Look(true);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Write("airdrop", $"Start failed: {ex.Message}");
+        }
+        finally
+        {
+            _restartingAirDrop = false;
+        }
+    }
+
+    async Task RunWatchdogAsync()
+    {
+        if (!Settings.AirDropEnabled || !RadioOn) return;
+        int now = await Task.Run(AirDropEngine.GetAwdlInterfaceIndex);
+        if (now < 0) return;
+        if (!AirDrop.Running) await RestartAirDropAsync();
+        else if (_awdlIndex < 0) _awdlIndex = now;
+        else if (now != _awdlIndex) await RestartAirDropAsync();
+    }
+
+    public void TriggerNearbyScan(bool forceWake = false)
+    {
+        Service.SetPanelVisible(true);
+        if (forceWake)
+        {
+            Service.Wake();
+            if (AirDrop.Running) AirDrop.Look(false);
+        }
+        AirDrop.Look(true);
+    }
+
+    public void SendFilesToPeer(string peerId, string[] files)
+    {
+        var txId = Guid.NewGuid().ToString("N")[..8];
+        if (!AirDrop.SendFiles(txId, peerId, files))
+            AppLogger.Write("airdrop", "Failed to enqueue send");
+    }
+
+    public void AnswerOffer(string id, bool accept)
+    {
+        AirDrop.Answer(id, accept);
+        if (!accept && Offers.FirstOrDefault(x => x.Id == id) is { } off) Offers.Remove(off);
+        else if (Offers.FirstOrDefault(x => x.Id == id) is { } acc)
+        {
+            acc.IsPendingDecision = false;
+            acc.Status = "Accepting...";
+        }
+    }
+
+    public void ShowMainWindow()
+    {
+        if (_mainWindow is null)
+        {
+            _mainWindow = new MainWindow(this);
+            _mainWindow.Closing += (_, e) =>
+            {
+                e.Cancel = true;
+                _mainWindow.Hide();
+                Service.SetPanelVisible(false);
+                AirDrop.Look(false);
+            };
+        }
+        _mainWindow.Show();
+        if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
+        _mainWindow.Activate();
+        TriggerNearbyScan();
+    }
+
+    public void ShowAirPlayWindow(string? url = null, string? deviceName = null, bool mirroring = true)
+    {
+        if (!Settings.AirPlayEnabled)
+        {
+            Settings.AirPlayEnabled = true;
+            SettingsStore.Save(Settings);
+            ApplySettings();
+        }
+        if (_airPlayWindow is null)
+        {
+            var w = new AirPlayWindow(() => AirPlay.EndSession());
+            w.Closed += (_, _) => { if (_airPlayWindow == w) _airPlayWindow = null; };
+            _airPlayWindow = w;
+        }
+        var target = url ?? AirPlay.ViewerUrl;
+        if (!string.IsNullOrWhiteSpace(target)) _airPlayWindow.LoadUrl(target);
+        if (!string.IsNullOrWhiteSpace(deviceName)) _airPlayWindow.SetSession(deviceName, mirroring);
+        _airPlayWindow.Show();
+        if (_airPlayWindow.WindowState == WindowState.Minimized) _airPlayWindow.WindowState = WindowState.Normal;
+        _airPlayWindow.Topmost = true;
+        _airPlayWindow.Activate();
+        _airPlayWindow.Topmost = false;
+    }
+
+    void InitTray()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Open AiroSharePlay", null, (_, _) => Dispatcher.Invoke(ShowMainWindow));
+        menu.Items.Add("Open AirPlay Window", null, (_, _) => Dispatcher.Invoke(() => ShowAirPlayWindow()));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Quit", null, (_, _) => Dispatcher.Invoke(QuitCleanly));
+
+        _tray = new Forms.NotifyIcon
+        {
+            Text = "AiroSharePlay",
+            Icon = System.Drawing.SystemIcons.Application,
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+    }
+
+    async void QuitCleanly()
+    {
+        _watchdogTimer?.Stop();
+        _sweepTimer?.Stop();
+        if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+        _airPlayWindow?.CloseOnSessionEnd();
+        AirPlay.Dispose();
+        await AirDrop.StopAsync();
+        await Service.QuitAsync();
+        Service.Dispose();
+        _singleInstance?.Dispose();
+        Shutdown();
+    }
+
+    int RunUiSelfTest()
+    {
+        Settings = new AppSettings
+        {
+            AirPlayEnabled = true,
+            AirPlayAutoOpen = true,
+            AirPlaySound = true,
+            AirPlayMusic = true,
+            ThemeMode = "Dark",
+        };
+        SettingsStore.Normalize(Settings);
+        ApplyTheme();
+
+        var mw = new MainWindow(this) { ShowInTaskbar = false, Left = -32000, Top = -32000 };
+        mw.Show();
+        mw.UpdateLayout();
+        if (!Settings.AirPlayAutoOpen || !Settings.AirPlaySound || !Settings.AirPlayMusic)
+        {
+            Console.Error.WriteLine("FAIL: RefreshSettingsUi mutated AirPlay flags during MainWindow load");
+            return 1;
+        }
+        Settings.ThemeMode = "Light";
+        ApplyTheme();
+        mw.UpdateLayout();
+        mw.Close();
+
+        var ap = new AirPlayWindow { ShowInTaskbar = false, Left = -32000, Top = -32000 };
+        ap.Show();
+        ap.FitVideoSize(1170, 2532);
+        ap.CloseOnSessionEnd();
+
+        Console.WriteLine("PASS: UI self-test (Dark/Light MainWindow + AirPlayWindow + Settings intact)");
+        return 0;
+    }
+}

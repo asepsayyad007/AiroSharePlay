@@ -1,0 +1,325 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using AiroSharePlay.Core;
+using Forms = System.Windows.Forms;
+
+namespace AiroSharePlay.App;
+
+public partial class MainWindow : Window
+{
+    readonly App _app;
+    readonly ObservableCollection<string> _stagedFiles = [];
+
+    public MainWindow(App app)
+    {
+        _app = app;
+        InitializeComponent();
+        OffersList.ItemsSource = _app.Offers;
+        PeersList.ItemsSource = _app.Peers;
+        Radar.ItemsSource = _app.Peers;
+        Radar.PeerClicked += SendOrPickAndSend;
+        Radar.FilesDroppedOnPeer += (peerId, files) => _app.SendFilesToPeer(peerId, files);
+        _app.Peers.CollectionChanged += (_, _) => UpdatePeerView();
+        SourceInitialized += (_, _) => NativeBackdrop.ApplyWindowChrome(this, NativeBackdrop.IsDarkPreferred(_app.Settings.ThemeMode));
+        Loaded += (_, _) =>
+        {
+            RefreshSettingsUi();
+            RefreshStatus();
+            UpdatePeerView();
+        };
+    }
+
+    public void RefreshStatus()
+    {
+        SideDeviceName.Text = _app.Settings.DeviceName;
+        Radar.DeviceName = _app.Settings.DeviceName;
+        Radar.SetScanning(_app.Settings.AirDropEnabled && IsVisible);
+        Radar.SetCaption(_app.RadioOn
+            ? "Scanning nearby Apple devices..."
+            : _app.ServiceConnected
+                ? "Waking AirDrop radio..."
+                : "AirDrop service offline — AirPlay ready");
+        QuickAutoAcceptBtn.Content = _app.Settings.AirDropAutoAccept ? "Auto-Accept: On" : "Ask First";
+
+        string adState = !_app.Settings.AirDropEnabled ? "AirDrop Off"
+            : _app.RadioOn ? $"AirDrop Ready (Ch {_app.Channel})"
+            : _app.ServiceConnected ? "AirDrop Standby"
+            : "AirDrop Service Offline";
+
+        string apState = !_app.Settings.AirPlayEnabled ? "AirPlay Off"
+            : !string.IsNullOrWhiteSpace(_app.AirPlay.ActiveDeviceName) ? $"AirPlay: {_app.AirPlay.ActiveDeviceName}"
+            : _app.AirPlay.IsRunning ? "AirPlay Ready"
+            : "AirPlay Stopped";
+
+        HeaderStatusText.Text = $"{adState} · {apState}";
+        StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+            (_app.RadioOn || _app.AirPlay.IsRunning) ? "Success" : "Warning");
+
+        if (_app.BeaconUnavailable)
+        {
+            BeaconHintTitle.Text = "Windows Bluetooth is turned off";
+            BeaconHintBody.Text = "Turn on Bluetooth on this PC so iPhones on \"Everyone\" appear automatically (without Bluetooth, open the Share Sheet on your phone).";
+            BeaconHintBanner.Visibility = Visibility.Visible;
+        }
+        else if (_app.ContactsOnlyCount > 0 && _app.Peers.Count == 0)
+        {
+            BeaconHintTitle.Text = $"{_app.ContactsOnlyCount} device(s) set to Contacts Only";
+            BeaconHintBody.Text = "Switch AirDrop on your iPhone/Mac to \"Everyone for 10 Minutes\" so this PC can see it.";
+            BeaconHintBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BeaconHintBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_app.AirPlay.ActiveDeviceName))
+        {
+            AirPlayHeroTitle.Text = $"Connected to {_app.AirPlay.ActiveDeviceName}";
+            AirPlayHeroHint.Text = _app.AirPlay.ActiveMirroring
+                ? "Screen Mirroring active in the standalone AirPlay window."
+                : "Playing AirPlay audio.";
+            StopAirPlayBtn.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AirPlayHeroTitle.Text = _app.Settings.AirPlayEnabled ? "AirPlay Receiver Ready" : "AirPlay Receiver Paused";
+            AirPlayHeroHint.Text = _app.Settings.AirPlayEnabled
+                ? $"On your iPhone, iPad, or Mac, open Screen Mirroring and choose \"{_app.Settings.DeviceName}\"."
+                : "Turn on the switch below to advertise AirPlay on Wi-Fi.";
+            StopAirPlayBtn.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    public void RefreshSettingsUi()
+    {
+        _loadingSettings = true;
+        try
+        {
+            var s = _app.Settings;
+            SetDeviceNameBox.Text = s.DeviceName;
+            SetFolderBox.Text = s.SaveFolder;
+            SetAirDropOnBox.IsChecked = s.AirDropEnabled;
+            SetAutoAcceptBox.IsChecked = s.AirDropAutoAccept;
+            (s.AirDropMode switch { "ondemand" => ModeOnDemand, "off" => ModeOff, _ => ModeConcurrent }).IsChecked = true;
+            (s.ThemeMode switch { "Light" => ThemeLightBtn, "System" => ThemeSystemBtn, _ => ThemeDarkBtn }).IsChecked = true;
+
+            ApEnabledBox.IsChecked = s.AirPlayEnabled;
+            ApAutoOpenBox.IsChecked = s.AirPlayAutoOpen;
+            ApSoundBox.IsChecked = s.AirPlaySound;
+            ApMusicBox.IsChecked = s.AirPlayMusic;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    void PeerView_Checked(object sender, RoutedEventArgs e)
+    {
+        if (Radar is null || PeersList is null) return;
+        UpdatePeerView();
+    }
+
+    void UpdatePeerView()
+    {
+        if (Radar is null || PeersList is null || EmptyPeersCard is null) return;
+        bool useList = ViewListBtn.IsChecked == true || _app.Peers.Count > Controls.RadarGeometry.MaxOnRadar;
+        Radar.Visibility = useList ? Visibility.Collapsed : Visibility.Visible;
+        PeersList.Visibility = useList && _app.Peers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyPeersCard.Visibility = useList && _app.Peers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void UpdateStagedBanner()
+    {
+        if (_stagedFiles.Count == 0)
+        {
+            StagedTitle.Text = "Drop files here or press Ctrl+V";
+            StagedHint.Text = "Then click any nearby Apple device below to send wirelessly.";
+            return;
+        }
+        StagedTitle.Text = _stagedFiles.Count == 1
+            ? Path.GetFileName(_stagedFiles[0])
+            : $"{_stagedFiles.Count} items ready to send";
+        StagedHint.Text = string.Join(", ", _stagedFiles.Select(Path.GetFileName).Take(4));
+    }
+
+    void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PageNearby is null) return;
+        PageNearby.Visibility = NavNearby.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageAirPlay.Visibility = NavAirPlay.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavNearby.IsChecked == true) _app.TriggerNearbyScan();
+    }
+
+    void QuickAutoAccept_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.AirDropAutoAccept = !_app.Settings.AirDropAutoAccept;
+        SettingsStore.Save(_app.Settings);
+        _app.ApplySettings();
+        RefreshSettingsUi();
+        RefreshStatus();
+    }
+
+    void Window_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
+            ? System.Windows.DragDropEffects.Copy
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void Window_PreviewDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] dropped) return;
+        StagePaths(dropped);
+        NavNearby.IsChecked = true;
+    }
+
+    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
+            FocusManager.GetFocusedElement(this) is not TextBox)
+        {
+            if (Clipboard.ContainsFileDropList())
+            {
+                var files = Clipboard.GetFileDropList().Cast<string>().ToArray();
+                StagePaths(files);
+                e.Handled = true;
+            }
+        }
+    }
+
+    void StagePaths(IEnumerable<string> paths)
+    {
+        foreach (var p in paths.Where(x => File.Exists(x) || Directory.Exists(x)))
+            if (!_stagedFiles.Contains(p, StringComparer.OrdinalIgnoreCase))
+                _stagedFiles.Add(p);
+        UpdateStagedBanner();
+    }
+
+    void PickFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Select files to send via AirDrop" };
+        if (dlg.ShowDialog(this) == true) StagePaths(dlg.FileNames);
+    }
+
+    void ClearFiles_Click(object sender, RoutedEventArgs e)
+    {
+        _stagedFiles.Clear();
+        UpdateStagedBanner();
+    }
+
+    void ScanNearby_Click(object sender, RoutedEventArgs e)
+    {
+        Radar.PulseNow();
+        _app.TriggerNearbyScan(forceWake: true);
+    }
+
+    void OpenBluetoothSettings_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
+
+    void PeerCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string peerId }) SendOrPickAndSend(peerId);
+    }
+
+    void SendToPeer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string peerId })
+        {
+            e.Handled = true;
+            SendOrPickAndSend(peerId);
+        }
+    }
+
+    void SendOrPickAndSend(string peerId)
+    {
+        if (_stagedFiles.Count == 0)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Choose files to send" };
+            if (dlg.ShowDialog(this) != true) return;
+            StagePaths(dlg.FileNames);
+        }
+        if (_stagedFiles.Count == 0) return;
+        _app.SendFilesToPeer(peerId, _stagedFiles.ToArray());
+    }
+
+    void AcceptOffer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id }) _app.AnswerOffer(id, accept: true);
+    }
+
+    void DeclineOffer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id }) _app.AnswerOffer(id, accept: false);
+    }
+
+    void OpenSavedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = (sender as FrameworkElement)?.Tag as string ?? _app.Settings.SaveFolder;
+        if (Directory.Exists(dir)) Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+    }
+
+    void OpenAirPlay_Click(object sender, RoutedEventArgs e) => _app.ShowAirPlayWindow();
+    void StopAirPlay_Click(object sender, RoutedEventArgs e) => _app.AirPlay.EndSession();
+
+    bool _loadingSettings;
+    void AirPlaySetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        _app.Settings.AirPlayEnabled = ApEnabledBox.IsChecked == true;
+        _app.Settings.AirPlayAutoOpen = ApAutoOpenBox.IsChecked == true;
+        _app.Settings.AirPlaySound = ApSoundBox.IsChecked == true;
+        _app.Settings.AirPlayMusic = ApMusicBox.IsChecked == true;
+        SettingsStore.Save(_app.Settings);
+        _app.ApplySettings();
+        RefreshStatus();
+    }
+
+    void BrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var dlg = new Forms.FolderBrowserDialog { SelectedPath = SetFolderBox.Text };
+        if (dlg.ShowDialog() == Forms.DialogResult.OK) SetFolderBox.Text = dlg.SelectedPath;
+    }
+
+    void OpenSaveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_app.Settings.SaveFolder);
+        Process.Start(new ProcessStartInfo("explorer.exe", _app.Settings.SaveFolder) { UseShellExecute = true });
+    }
+
+    void OpenLog_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(AppLogger.DataDir);
+        Process.Start(new ProcessStartInfo("explorer.exe", AppLogger.DataDir) { UseShellExecute = true });
+    }
+
+    void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _loadingSettings = true;
+        try
+        {
+            var s = _app.Settings;
+            if (!string.IsNullOrWhiteSpace(SetDeviceNameBox.Text)) s.DeviceName = SetDeviceNameBox.Text.Trim();
+            if (!string.IsNullOrWhiteSpace(SetFolderBox.Text)) s.SaveFolder = SetFolderBox.Text.Trim();
+            s.AirDropEnabled = SetAirDropOnBox.IsChecked == true;
+            s.AirDropAutoAccept = SetAutoAcceptBox.IsChecked == true;
+            s.AirDropMode = ModeOnDemand.IsChecked == true ? "ondemand" : ModeOff.IsChecked == true ? "off" : "concurrent";
+            s.ThemeMode = ThemeLightBtn.IsChecked == true ? "Light" : ThemeSystemBtn.IsChecked == true ? "System" : "Dark";
+            SettingsStore.Save(s);
+            _app.ApplyTheme();
+            _app.ApplySettings(syncRadioMode: true);
+            RefreshSettingsUi();
+            RefreshStatus();
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+}

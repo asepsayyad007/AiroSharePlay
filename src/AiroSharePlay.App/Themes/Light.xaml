@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="AppBg" Color="#FFF5F7FB"/>
+  <SolidColorBrush x:Key="RailBg" Color="#FFEEF2F8"/>
+  <SolidColorBrush x:Key="CardBg" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="CardAltBg" Color="#FFF1F5F9"/>
+  <SolidColorBrush x:Key="CardHoverBg" Color="#FFE8EEF7"/>
+  <SolidColorBrush x:Key="CardBorder" Color="#FFE2E8F0"/>
+  <SolidColorBrush x:Key="Divider" Color="#FFE2E8F0"/>
+  <SolidColorBrush x:Key="TextPrimary" Color="#FF0F172A"/>
+  <SolidColorBrush x:Key="TextSecondary" Color="#FF475569"/>
+  <SolidColorBrush x:Key="TextMuted" Color="#FF64748B"/>
+  <SolidColorBrush x:Key="Accent" Color="#FF2563EB"/>
+  <SolidColorBrush x:Key="AccentHover" Color="#FF1D4ED8"/>
+  <SolidColorBrush x:Key="AccentSubtle" Color="#1A2563EB"/>
+  <SolidColorBrush x:Key="Success" Color="#FF16A34A"/>
+  <SolidColorBrush x:Key="SuccessSubtle" Color="#1A16A34A"/>
+  <SolidColorBrush x:Key="Warning" Color="#FFD97706"/>
+  <SolidColorBrush x:Key="Danger" Color="#FFDC2626"/>
+  <SolidColorBrush x:Key="DangerSubtle" Color="#1ADC2626"/>
+  <SolidColorBrush x:Key="InputBg" Color="#FFF8FAFC"/>
+</ResourceDictionary>

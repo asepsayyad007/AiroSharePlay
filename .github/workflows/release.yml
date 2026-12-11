@@ -1,0 +1,89 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0). Defaults to v<VERSION>.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Release Tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag) -and "${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $ver = (Get-Content -LiteralPath "VERSION" -Raw).Trim()
+            $tag = if ($ver.StartsWith("v")) { $ver } else { "v$ver" }
+          }
+          $tagOut = (git tag -l $tag | Out-String).Trim()
+          $releaseExists = $false
+          if (-not [string]::IsNullOrEmpty($tagOut) -and "${{ github.ref_type }}" -ne "tag" -and "${{ github.event_name }}" -ne "workflow_dispatch") {
+            $env:GH_TOKEN = "${{ github.token }}"
+            gh release view $tag 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "skip=$releaseExists" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved tag=$tag skip=$releaseExists"
+
+      - name: Setup .NET 8
+        if: steps.meta.outputs.skip != 'True'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Python 3.12
+        if: steps.meta.outputs.skip != 'True'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Full Test Suite
+        if: steps.meta.outputs.skip != 'True'
+        shell: pwsh
+        run: ./scripts/test.ps1
+
+      - name: Package Portable Release
+        if: steps.meta.outputs.skip != 'True'
+        shell: pwsh
+        run: ./scripts/package.ps1 -Version "${{ steps.meta.outputs.tag }}" -SelfContained
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.skip != 'True'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zip = "release/AiroSharePlay-$tag-win-x64.zip"
+          $sums = "release/SHA256SUMS.txt"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $sums --clobber
+          } else {
+            gh release create $tag $zip $sums `
+              --title "AiroSharePlay $tag" `
+              --generate-notes
+          }

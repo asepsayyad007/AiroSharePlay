@@ -1,0 +1,17 @@
+<Window x:Class="AiroSharePlay.App.AirPlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AirPlay" Width="440" Height="780" MinWidth="320" MinHeight="240"
+        WindowStartupLocation="CenterScreen" Background="#FF000000" Foreground="#FFFFFFFF"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
+  <Grid x:Name="RootHost" Background="#FF000000">
+    <StackPanel x:Name="FallbackPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="28">
+      <TextBlock x:Name="FallbackTitle" Text="Waiting for AirPlay..." FontSize="16" FontWeight="SemiBold"
+                 Foreground="#FFFFFFFF" HorizontalAlignment="Center" TextAlignment="Center"/>
+      <TextBlock x:Name="FallbackHint"
+                 Text="On your iPhone, iPad, or Mac, open Screen Mirroring and choose this PC."
+                 FontSize="12" Foreground="#B3FFFFFF" HorizontalAlignment="Center"
+                 TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0" MaxWidth="340"/>
+    </StackPanel>
+  </Grid>
+</Window>

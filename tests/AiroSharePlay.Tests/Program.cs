@@ -1,0 +1,125 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Sockets;
+using System.Text;
+using AiroSharePlay.Core;
+
+int failures = 0;
+void Check(bool ok, string name)
+{
+    if (!ok) { Console.Error.WriteLine($"FAIL: {name}"); failures++; }
+    else Console.WriteLine($"PASS: {name}");
+}
+
+// 1. Settings roundtrip & normalization
+var tmpDir = Path.Combine(Path.GetTempPath(), "airoshareplay-tests-" + Environment.ProcessId);
+Directory.CreateDirectory(tmpDir);
+try
+{
+    var sPath = Path.Combine(tmpDir, "settings.json");
+    var s1 = SettingsStore.Load(sPath);
+    Check(s1.ServiceId.Length == 12 && s1.AirPlayPort == 7000 && s1.AirDropMode == "concurrent", "SettingsStore defaults");
+    s1.DeviceName = "Desk-PC";
+    s1.AirPlayPort = 99999; // out of range -> clamped on normalize
+    s1.AirDropMode = "bad";
+    SettingsStore.Save(s1, sPath);
+    var s2 = SettingsStore.Load(sPath);
+    Check(s2.DeviceName == "Desk-PC" && s2.AirPlayPort == 7000 && s2.AirDropMode == "concurrent" && s2.ServiceId == s1.ServiceId,
+        "SettingsStore roundtrip & bounds normalization");
+}
+finally
+{
+    try { Directory.Delete(tmpDir, true); } catch (Exception) { }
+}
+
+// 2. PeerRosterLogic upsert & stale sweep
+var peers = new List<PeerDevice>();
+var p1 = PeerRosterLogic.Upsert(peers, "p1", "Asep iPhone", "iPhone15,4");
+PeerRosterLogic.Upsert(peers, "p1", "Asep iPhone", "iPhone15,4");
+Check(peers.Count == 1 && p1.Subtitle == "iPhone15,4", "PeerRosterLogic deduplication");
+p1.MarkStale();
+PeerRosterLogic.SweepStale(peers, TimeSpan.FromMinutes(1));
+Check(peers.Count == 1, "PeerRosterLogic keeps fresh stale peer inside grace window");
+PeerRosterLogic.SweepStale(peers, TimeSpan.Zero);
+Check(peers.Count == 0, "PeerRosterLogic sweeps expired stale peer");
+
+// 3. Runtime discovery & AirPlayEngine RTSP lifecycle
+Check(RuntimeLocator.FindPython() is not null, "RuntimeLocator finds Python");
+Check(RuntimeLocator.FindAirPlayBridge() is not null, "RuntimeLocator finds airplay-bridge.py");
+
+using (var ap = new AirPlayEngine())
+{
+    var readyTcs = new TaskCompletionSource<string>();
+    var openTcs = new TaskCompletionSource<(string url, string name, bool mirroring)>();
+    var endTcs = new TaskCompletionSource<bool>();
+    ap.Ready += u => readyTcs.TrySetResult(u);
+    ap.SessionOpened += (u, n, m) => openTcs.TrySetResult((u, n, m));
+    ap.SessionEnded += () => endTcs.TrySetResult(true);
+
+    ap.Apply(new AppSettings
+    {
+        DeviceName = "AiroTestPC",
+        SaveFolder = Path.GetTempPath(),
+        AirPlayEnabled = true,
+        AirPlayPort = 17500,
+    });
+
+    var readyUrl = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(8));
+    Check(readyUrl.Contains("127.0.0.1:") && readyUrl.Contains("standalone=1"), $"AirPlayEngine Ready ({readyUrl})");
+
+    // Drive RTSP handshake + TEARDOWN using bundled Python
+    var pyExe = RuntimeLocator.FindPython()!;
+    var script = """
+import socket, time, plistlib
+s = socket.create_connection(('127.0.0.1', 17500), timeout=5)
+def req(method, path, body=b'', cseq=1, ct='application/octet-stream'):
+    hdr = f'{method} {path} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: AirPlay/745.84\r\n'
+    if body:
+        hdr += f'Content-Type: {ct}\r\nContent-Length: {len(body)}\r\n'
+    hdr += '\r\n'
+    s.sendall(hdr.encode() + body)
+    buf = b''
+    while b'\r\n\r\n' not in buf:
+        buf += s.recv(4096)
+    head, rest = buf.split(b'\r\n\r\n', 1)
+    cl = 0
+    for line in head.decode(errors='ignore').split('\r\n'):
+        if line.lower().startswith('content-length:'):
+            cl = int(line.split(':', 1)[1].strip())
+    while len(rest) < cl:
+        rest += s.recv(4096)
+    return head.decode(errors='ignore'), rest[:cl]
+
+h1, _ = req('POST', '/fp-setup', b'FPLY\x03\x01\x00\x00\x00\x00\x00\x04\x02\x00\x00\xbb', 1)
+assert '200 OK' in h1
+h2, _ = req('POST', '/fp-setup', b'FPLY\x03\x01\x00\x00\x00\x00\x00\x98' + b'\x00'*152, 2)
+assert '200 OK' in h2
+setup = plistlib.dumps({'deviceID': '11:22:33:44:55:66', 'name': 'UnitTest iPhone', 'model': 'iPhone15,4', 'isScreenMirroringSession': True, 'eiv': b'\x00'*16, 'ekey': b'\x00'*72}, fmt=plistlib.FMT_BINARY)
+h3, _ = req('SETUP', 'rtsp://127.0.0.1/1', setup, 3, 'application/x-apple-binary-plist')
+assert '200 OK' in h3
+time.sleep(0.3)
+h4, _ = req('TEARDOWN', 'rtsp://127.0.0.1/1', b'', 4)
+assert '200 OK' in h4
+s.close()
+""";
+    var pyFile = Path.Combine(Path.GetTempPath(), $"asp_rtsp_{Environment.ProcessId}.py");
+    File.WriteAllText(pyFile, script);
+    try
+    {
+        var p = Process.Start(new ProcessStartInfo(pyExe, $"-u \"{pyFile}\"") { UseShellExecute = false, CreateNoWindow = true })!;
+        await p.WaitForExitAsync();
+        Check(p.ExitCode == 0, "RTSP fp-setup / SETUP / TEARDOWN protocol handshake");
+    }
+    finally
+    {
+        try { File.Delete(pyFile); } catch (Exception) { }
+    }
+
+    var opened = await openTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(opened.name == "UnitTest iPhone" && opened.mirroring, "AirPlayEngine SessionOpened");
+    var ended = await endTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(ended, "AirPlayEngine SessionEnded on TEARDOWN");
+}
+
+Console.WriteLine(failures == 0 ? "ALL_CORE_TESTS_PASSED" : $"{failures} TEST(S) FAILED");
+return failures == 0 ? 0 : 1;

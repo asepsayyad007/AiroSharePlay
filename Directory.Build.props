@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>AiroSharePlay</Product>
+    <Authors>asepsayyad007</Authors>
+    <Company>asepsayyad007</Company>
+    <Copyright>Copyright (C) 2026 asepsayyad007 (GPL-3.0)</Copyright>
+  </PropertyGroup>
+</Project>
