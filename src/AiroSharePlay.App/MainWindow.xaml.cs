@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,6 +28,8 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => NativeBackdrop.ApplyWindowChrome(this, NativeBackdrop.IsDarkPreferred(_app.Settings.ThemeMode));
         Loaded += (_, _) =>
         {
+            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            if (ver is not null) AboutVersionText.Text = $"v{ver.Major}.{ver.Minor}.{ver.Build}";
             RefreshSettingsUi();
             RefreshStatus();
             UpdatePeerView();
@@ -167,6 +170,7 @@ public partial class MainWindow : Window
         PageNearby.Visibility = NavNearby.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAirPlay.Visibility = NavAirPlay.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavNearby.IsChecked == true) _app.TriggerNearbyScan();
     }
 
@@ -338,6 +342,12 @@ public partial class MainWindow : Window
     {
         Directory.CreateDirectory(AppLogger.DataDir);
         Process.Start(new ProcessStartInfo("explorer.exe", AppLogger.DataDir) { UseShellExecute = true });
+    }
+
+    void OpenUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string url } && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
     void SaveSettings_Click(object sender, RoutedEventArgs e)

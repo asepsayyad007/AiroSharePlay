@@ -42,6 +42,7 @@
           <RadioButton x:Name="NavNearby" Style="{StaticResource NavTab}" Tag="&#xE896;" Content="Nearby Drop" GroupName="nav" IsChecked="True" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavAirPlay" Style="{StaticResource NavTab}" Tag="&#xE7F4;" Content="AirPlay Mirror" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavSettings" Style="{StaticResource NavTab}" Tag="&#xE713;" Content="Settings" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavAbout" Style="{StaticResource NavTab}" Tag="&#xE946;" Content="About" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -280,7 +281,7 @@
                   <CheckBox x:Name="SetAirDropOnBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
                   <StackPanel>
                     <TextBlock Text="Enable Native AirDrop (AWDL)" FontWeight="Medium"/>
-                    <TextBlock Text="Uses NekoDropService user-mode AWDL radio on supported Wi-Fi cards" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="Uses built-in AiroSharePlayService user-mode AWDL radio on supported Wi-Fi cards" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,12">
@@ -314,6 +315,70 @@
                   </StackPanel>
                 </StackPanel>
               </DockPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- VIEW 4: ABOUT -->
+          <StackPanel x:Name="PageAbout" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007/AiroSharePlay" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource PrimaryBtn}" Content="Releases" Tag="https://github.com/asepsayyad007/AiroSharePlay/releases" Click="OpenUrl_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Image Source="Assets/airoshareplay.png" Width="48" Height="48" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="AiroSharePlay" FontSize="17" FontWeight="Bold"/>
+                      <Border Background="{DynamicResource AccentSubtle}" CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="AboutVersionText" Text="v1.0.21" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="Native Apple AirDrop (AWDL) &amp; low-latency AirPlay receiver for Windows" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3,0,0"/>
+                  </StackPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="Portfolio" Tag="https://asepsayyad007.in/" Click="OpenUrl_Click" VerticalAlignment="Center"/>
+                  <StackPanel>
+                    <TextBlock Text="Developer" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                    <TextBlock Text="Asep Sayyad (@asepsayyad007)" FontSize="16" FontWeight="Bold" Margin="0,1,0,0"/>
+                    <TextBlock Text="Linux System Administrator · DevOps Engineer · Open-Source Developer" FontSize="12" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Text="B.Sc. IT · Aurangabad, Maharashtra, India" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8"/>
+                <TextBlock Text="Specializes in Linux infrastructure automation, cross-platform productivity utilities, self-hosting, and zero-cloud local-network tools focused on privacy and system reliability."
+                           FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                <TextBlock Text="Core Stack" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                <TextBlock Text="Linux, Docker, GitHub Actions, Cloudflare, Shell, TypeScript, JavaScript, Python, Kotlin, React, Node.js, Electron"
+                           FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                <TextBlock Text="Featured Projects" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                <TextBlock Text="AiroSharePlay · AiroSync / AiroDrop · Go-Drive · AiroSpeedMonitor"
+                           FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                <WrapPanel>
+                  <Button Style="{StaticResource GhostBtn}" Content="asepsayyad007.in" Tag="https://asepsayyad007.in/" Margin="0,0,8,6" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007" Margin="0,0,8,6" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="LinkedIn" Tag="https://linkedin.com/in/asepsayyad" Margin="0,0,8,6" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="DEV Community" Tag="https://dev.to/asepsayyad007" Margin="0,0,8,6" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="Medium" Tag="https://asepsayyad007.medium.com" Margin="0,0,0,6" Click="OpenUrl_Click"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Open-Source &amp; License" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                <TextBlock Text="Released under GNU General Public License v3.0 (GPL-3.0). Built with open-source components adapted from TwinDesk, UxPlay, NekoDrop, winawdl, and OpenDrop."
+                           FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+              </StackPanel>
             </Border>
           </StackPanel>
         </Grid>
