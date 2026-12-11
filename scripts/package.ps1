@@ -41,7 +41,7 @@ if (Test-Path $svcProj) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-foreach ($eng in @('airplay', 'airdrop')) {
+foreach ($eng in @('airplay', 'airdrop', 'scripts')) {
     $srcEng = Join-Path $root "src\engines\$eng"
     if (Test-Path $srcEng) {
         $dstEng = Join-Path $stageDir "engines\$eng"

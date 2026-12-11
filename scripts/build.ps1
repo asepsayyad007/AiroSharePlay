@@ -16,7 +16,7 @@ if (Test-Path (Join-Path $svcOut 'AiroSharePlayService.exe')) {
     Copy-Item -Path (Join-Path $svcOut 'AiroSharePlayService.*') -Destination $out -Force
 }
 
-foreach ($eng in @('airplay', 'airdrop')) {
+foreach ($eng in @('airplay', 'airdrop', 'scripts')) {
     $srcEng = Join-Path $root "src\engines\$eng"
     if (Test-Path $srcEng) {
         $dstEng = Join-Path $out "engines\$eng"

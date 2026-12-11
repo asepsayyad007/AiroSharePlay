@@ -20,6 +20,9 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if (-not (Test-Path (Join-Path $root 'dist\engines\airdrop\engine.py'))) {
     throw "Missing staged dist\engines\airdrop\engine.py"
 }
+if (-not (Test-Path (Join-Path $root 'dist\engines\scripts\airdrop-beacon.ps1'))) {
+    throw "Missing staged dist\engines\scripts\airdrop-beacon.ps1"
+}
 
 & $py -X utf8 -c @"
 import socket, sys, time, urllib.request
