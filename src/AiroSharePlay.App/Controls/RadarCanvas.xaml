@@ -25,7 +25,7 @@
   <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
           BorderThickness="1" CornerRadius="14" ClipToBounds="True">
     <Grid x:Name="Stage" MinHeight="320" Height="340" SizeChanged="Stage_SizeChanged">
-      <!-- Concentric sonar rings, sweep beam, center hub -->
+      <!-- Concentric sonar rings, center hub -->
       <Canvas x:Name="RingsCanvas" IsHitTestVisible="False"/>
 
       <!-- Orbiting Device Nodes -->

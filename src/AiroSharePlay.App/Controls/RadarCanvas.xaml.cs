@@ -12,18 +12,12 @@ public partial class RadarCanvas : UserControl
 {
     readonly Ellipse _innerRing = NewGuideRing();
     readonly Ellipse _orbitRing = NewGuideRing();
-    readonly Ellipse[] _ripples = [NewRipple(), NewRipple(), NewRipple()];
+    readonly Ellipse[] _ripples = [NewRipple(), NewRipple(), NewRipple(), NewRipple()];
     readonly Ellipse _halo = new()
     {
         Opacity = 0,
         RenderTransformOrigin = new Point(0.5, 0.5),
         RenderTransform = new ScaleTransform(1, 1),
-    };
-    readonly Grid _sweepHost = new()
-    {
-        IsHitTestVisible = false,
-        RenderTransformOrigin = new Point(0.5, 0.5),
-        RenderTransform = new RotateTransform(0),
     };
     readonly Grid _hub = new();
     readonly Ellipse _hubDisc = new() { StrokeThickness = 1.8 };
@@ -64,8 +58,6 @@ public partial class RadarCanvas : UserControl
         RingsCanvas.Children.Add(_halo);
         RingsCanvas.Children.Add(_orbitRing);
         RingsCanvas.Children.Add(_innerRing);
-        BuildSweep();
-        RingsCanvas.Children.Add(_sweepHost);
         BuildHub();
         RingsCanvas.Children.Add(_hub);
         RingsCanvas.Children.Add(_hubLabel);
@@ -109,26 +101,12 @@ public partial class RadarCanvas : UserControl
 
     static Ellipse NewRipple() => new()
     {
-        StrokeThickness = 1.6,
+        StrokeThickness = 1.8,
         Fill = Brushes.Transparent,
         Opacity = 0,
         RenderTransformOrigin = new Point(0.5, 0.5),
         RenderTransform = new ScaleTransform(0.24, 0.24),
     };
-
-    void BuildSweep()
-    {
-        // Soft radial radar sweep wedge rotated continuously around center
-        var path = new Path
-        {
-            StrokeThickness = 0,
-            Data = Geometry.Parse("M 120,120 L 120,0 A 120,120 0 0 1 205,35 Z"),
-            Stretch = Stretch.Fill,
-            Opacity = 0.14,
-        };
-        path.SetResourceReference(Shape.FillProperty, "Accent");
-        _sweepHost.Children.Add(path);
-    }
 
     void BuildHub()
     {
@@ -165,7 +143,6 @@ public partial class RadarCanvas : UserControl
 
         Circle(_innerRing, g.Inner);
         Circle(_orbitRing, g.Orbit);
-        Circle(_sweepHost, g.Outer);
         foreach (var r in _ripples) Circle(r, g.Outer);
         Circle(_hub, RadarGeometry.Hub / 2);
         Circle(_halo, RadarGeometry.Hub / 2 + 16);
@@ -197,8 +174,8 @@ public partial class RadarCanvas : UserControl
             _halo.BeginAnimation(OpacityProperty, new DoubleAnimation(0.95, 0.30, half) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = sine });
         }
 
-        // 2. Three staggered sonar ripples
-        var period = TimeSpan.FromSeconds(3.0);
+        // 2. Four staggered circular sonar ripples
+        var period = TimeSpan.FromSeconds(3.2);
         for (int i = 0; i < _ripples.Length; i++)
         {
             var r = _ripples[i];
@@ -215,25 +192,20 @@ public partial class RadarCanvas : UserControl
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             rs.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.22, 1.0, period) { BeginTime = delay, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
             rs.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.22, 1.0, period) { BeginTime = delay, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
-            r.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, 0.0, period) { BeginTime = delay, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+            r.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 0.0, period) { BeginTime = delay, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
         }
 
-        // 3. Hub dashed spinner + radar sweep rotation
+        // 3. Hub dashed spinner rotation
         var spinRot = (RotateTransform)_hubSpinner.RenderTransform;
-        var sweepRot = (RotateTransform)_sweepHost.RenderTransform;
         if (!on)
         {
             _hubSpinner.Visibility = Visibility.Collapsed;
-            _sweepHost.Visibility = Visibility.Collapsed;
             spinRot.BeginAnimation(RotateTransform.AngleProperty, null);
-            sweepRot.BeginAnimation(RotateTransform.AngleProperty, null);
         }
         else
         {
             _hubSpinner.Visibility = Visibility.Visible;
-            _sweepHost.Visibility = Visibility.Visible;
             spinRot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever });
-            sweepRot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(3.2)) { RepeatBehavior = RepeatBehavior.Forever });
         }
     }
 
