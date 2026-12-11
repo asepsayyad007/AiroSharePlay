@@ -178,11 +178,25 @@ internal static class PortableLauncher
 
                 if (!File.Exists(exePath) || currentStamp != expectedStamp)
                 {
-                    foreach (var running in Process.GetProcessesByName("AiroSharePlay"))
+                    try { if (File.Exists(stampPath)) File.Delete(stampPath); } catch { }
+                    var destPrefix = Path.GetFullPath(dest) + Path.DirectorySeparatorChar;
+                    foreach (var pName in new[] { "AiroSharePlay", "AiroSharePlayService", "python", "awdld" })
                     {
-                        try { running.Kill(); running.WaitForExit(3000); } catch { }
+                        foreach (var running in Process.GetProcessesByName(pName))
+                        {
+                            try
+                            {
+                                var pPath = running.MainModule != null ? running.MainModule.FileName : "";
+                                if (pName == "AiroSharePlay" || (!string.IsNullOrEmpty(pPath) && pPath.StartsWith(destPrefix, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    running.Kill();
+                                    running.WaitForExit(3000);
+                                }
+                            }
+                            catch { }
+                        }
                     }
-                    Thread.Sleep(200);
+                    Thread.Sleep(250);
                     if (Directory.Exists(dest))
                     {
                         try { Directory.Delete(dest, true); } catch { }
