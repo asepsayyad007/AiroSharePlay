@@ -4,7 +4,6 @@ obj/
 dist/
 out/
 release/
-runtime/
 *.user
 *.suo
 *.pdb

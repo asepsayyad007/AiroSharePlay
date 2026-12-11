@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.23
+### Full Self-Contained Bundle & Release Packaging
+- **Complete Repository Runtime Bundle:** Included the full self-contained `runtime\` payload (`python\`, `pydeps\`, `awdl\`, `driver\`, `radio\`, and `tap\`) directly in the source repository so tag-triggered CI builds (`v*`) produce batteries-included Portable, Setup, and ZIP installers automatically.
+- **Self-Contained AirDrop Service & Driver Provisioning:** Includes automated driver certificate trust verification, `winawdl_regproxy.inf` Driver Store installation, `tap0901` adapter provisioning, ACL-protected `C:\ProgramData\AiroSharePlay\Service` staging, complete AirDrop/AirPlay/Python Windows Firewall configuration, incoming transfer tray notifications, mobile-decline retry warning prompts, and Radar setup hints.
+
 ## v1.0.22
 ### Fixes & Self-Contained AirDrop Provisioning
 - **True Standalone Driver & Cert Setup:** Fixed `0x00000109` (`CERT_E_UNTRUSTEDROOT`) failure on clean Windows machines. `AiroSharePlayService.exe --install-service` verifies `winawdl_regproxy.cat` & `winawdl_regproxy.dll` signatures, trusts the bundled public driver signing certificate into `LocalMachine\Root` & `TrustedPublisher`, and adds `winawdl_regproxy.inf` to the Windows Driver Store (`pnputil /add-driver`) with clean rollback on uninstall.

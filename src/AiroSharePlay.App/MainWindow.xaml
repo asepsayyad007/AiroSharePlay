@@ -335,7 +335,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock Text="AiroSharePlay" FontSize="17" FontWeight="Bold"/>
                       <Border Background="{DynamicResource AccentSubtle}" CornerRadius="6" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="AboutVersionText" Text="v1.0.22" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                        <TextBlock x:Name="AboutVersionText" Text="v1.0.23" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                       </Border>
                     </StackPanel>
                     <TextBlock Text="Native Apple AirDrop (AWDL) &amp; low-latency AirPlay receiver for Windows" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3,0,0"/>
