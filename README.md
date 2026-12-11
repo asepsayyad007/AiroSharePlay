@@ -1,63 +1,154 @@
 <p align="center">
-  <img src="src/AiroSharePlay.App/Assets/airoshareplay.svg" width="96" height="96" alt="AiroSharePlay logo">
+  <img src="src/AiroSharePlay.App/Assets/airoshareplay.svg" width="96" height="96" alt="AiroSharePlay Logo">
 </p>
 
 <h1 align="center">AiroSharePlay</h1>
 
-A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF application — **100% self-contained with zero external dependencies**.
+<p align="center">
+  <strong>Native Apple AirDrop (AWDL) &amp; Low-Latency AirPlay Receiver for Windows 10 / 11</strong>
+</p>
 
-## Features
+<p align="center">
+  A clean, fast, 100% self-contained <code>.NET 8</code> WPF desktop application combining bidirectional Apple AirDrop file transfers and standalone Screen Mirroring &amp; AirPlay Audio in one native Windows experience — zero external software required.
+</p>
 
-- **Nearby Drop (Built-in Native AirDrop)**
-  - Bundled `AiroSharePlayService`, native AirDrop Python engine (`engines\airdrop\`), Bluetooth LE wake beacon (`engines\scripts\airdrop-beacon.ps1`), and AWDL/Wi-Fi runtime built directly into the app.
-  - Animated **Radar Scanner** view (concentric guide rings, breathing center halo, staggered circular sonar ripples, and orbiting device nodes) plus **List** view.
-  - Drag-and-drop files onto any device node, `Ctrl+V` clipboard file staging, inline Accept/Decline offers, live progress tracking, and Quick Auto-Accept toggle.
-  - Clear status banners for **Enable AirDrop Service** (1-click UAC install when running Portable), Bluetooth off warnings, and Contacts Only hints.
-- **AirPlay Screen Mirroring & Audio**
-  - Standalone native Edge `WebView2` viewer window (`AirPlayWindow`) — no external browser tabs and no AppContainer loopback blocks.
-  - Auto-enabled AAC-ELD / ALAC audio (`--autoplay-policy=no-user-gesture-required`) with minimal **Audio** and **Stop** overlay controls (`F11` / `Esc` / double-click for fullscreen).
-  - Low-latency H.264 pipeline: direct `VideoDecoder.output` WebGL2 GPU texture rendering (2D fallback), OpenSSL `libcrypto-3.dll` AES-128 CTR/CBC decryption, async WebSocket burst writer with atomic GOP replay, automatic aspect-ratio fit (`FitVideoSize`), and instant window close on **Stop** or mobile disconnect.
-- **Themes, Single-Instance & Tray**
-  - Dark, Light, and Follow-Windows theme modes with Windows 11 DWM rounded dark/light title bars.
-  - Single-instance tray icon that brings the main window cleanly to front on re-launch.
+<p align="center">
+  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/latest">
+    <img src="https://img.shields.io/github/v/release/asepsayyad007/AiroSharePlay?style=for-the-badge&color=6C5CE7" alt="Latest Release">
+  </a>
+  <a href="https://github.com/asepsayyad007/AiroSharePlay/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/asepsayyad007/AiroSharePlay/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status">
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078D4?style=for-the-badge&logo=windows" alt="Platform Windows 10/11 x64">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="License GPL-3.0">
+  </a>
+</p>
 
-## Download & Install (Windows 10 / 11 x64)
+---
 
-Download from the [GitHub Releases](https://github.com/asepsayyad007/AiroSharePlay/releases) page:
+## Key Capabilities
 
-- **Installer (`AiroSharePlay-Setup-v<version>-win-x64.exe`) — Recommended:**
-  Installs to `C:\Program Files\AiroSharePlay`, registers & starts built-in `AiroSharePlayService`, trusts & installs the `winawdl_regproxy.inf` driver package, provisions a dedicated `tap0901` adapter for Concurrent Wi-Fi, configures Windows Firewall rules (AirDrop & AirPlay + bundled Python), adds Start Menu & Desktop shortcuts, and registers clean uninstallation under Windows Installed Apps.
-- **Portable (`AiroSharePlay-Portable-v<version>-win-x64.exe`):**
-  Single self-extracting executable—double-click to run immediately without installing. AirPlay works out of the box; click **Enable AirDrop Service** (or **Repair AirDrop Service**) once to install the built-in system service into `%ProgramData%\AiroSharePlay\Service`, register the AWDL driver & TAP adapter, and configure Windows Firewall rules.
-- **Portable Archive (`AiroSharePlay-v<version>-win-x64.zip`):**
-  Unzipped application directory with `SHA256SUMS.txt` verification hashes.
+### Nearby Drop (Native Apple AirDrop over AWDL)
+- **Completely Self-Contained Radio Stack:** Bundles `AiroSharePlayService`, the Python AirDrop engine (`src/engines/airdrop/`), Bluetooth Low Energy wake beacon (`src/engines/scripts/airdrop-beacon.ps1`), user-mode radio drivers, `awdld` + Wintun, and a WHCP-signed `tap0901` virtual bridge driver out of the box.
+- **Interactive Radar Scanner & List Views:** Smooth sonar radar with breathing center hub, staggered circular ripples, orbiting Apple device nodes, and a compact List mode — both featuring setup hints when scanning for devices on **Everyone for 10 Minutes**.
+- **Seamless Send & Receive Flow:**
+  - Drag and drop files directly onto any nearby Apple device or stage files with `Ctrl+V` from clipboard.
+  - Native Windows tray toast notification & sound alert when an iPhone, iPad, or Mac sends files, plus inline **Accept / Decline** cards and **Quick Auto-Accept** toggle.
+  - Clear warning prompt with **Yes / No Retry** when a mobile recipient declines, times out, or drops a transfer.
+  - Built-in self-healing banners (**Enable AirDrop Service**, **Repair AirDrop Service**, **Retry**, Bluetooth off prompt, and Contacts Only indicator).
 
-## Requirements
+### Standalone AirPlay Screen Mirroring & Audio
+- **Dedicated Native Viewer (`AirPlayWindow`):** Streams inside an isolated Edge `WebView2` window — no browser tabs to juggle, automatic loopback proxy bypass, automatic aspect-ratio resizing (`FitVideoSize`), fullscreen toggle (`F11`, `Esc`, or double-click), and instant window closure when clicking **Stop** or stopping Screen Mirroring on mobile.
+- **Hardware-Accelerated, Low-Latency Video:** Direct `VideoDecoder.output` rendering onto a zero-copy WebGL2 GPU texture presenter (Canvas 2D fallback), OpenSSL `libcrypto-3.dll` AES-128 CTR frame decryption, non-blocking async WebSocket frame queue, and atomic GOP replay on reconnect.
+- **Auto-Enabled Audio:** Automatically unlocks AAC-ELD mirroring sound and lossless ALAC playback (`--autoplay-policy=no-user-gesture-required` + eager `AudioContext` resume) with clean, unobtrusive **Audio** and red **Stop** overlay buttons.
 
-- Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into modern Windows 10/11).
-- Completely self-contained: AirPlay, AirDrop engine (`engines\airdrop\`), BLE wake beacon, `AiroSharePlayService.exe`, TAP adapter driver, and runtime assets are all bundled directly inside AiroSharePlay.
+### Native Windows Experience
+- **Themes & Shell:** Dark, Light, and Follow-Windows theme switching with Windows 11 DWM title-bar styling.
+- **Single-Instance & System Tray:** Re-launching brings the active window to front immediately; clean tray **Quit** returns the Wi-Fi card back to Windows' vendor driver.
+- **About Page:** Built-in developer profile, release links, and stack overview.
+
+---
+
+## Download & Installation
+
+Download the latest release from the [GitHub Releases](https://github.com/asepsayyad007/AiroSharePlay/releases) page:
+
+| Edition | Best For | What It Does |
+| :--- | :--- | :--- |
+| **`AiroSharePlay-Setup-v*-win-x64.exe`** *(Recommended)* | Most users | Installs to `C:\Program Files\AiroSharePlay`, registers & starts `AiroSharePlayService`, trusts & adds `winawdl_regproxy.inf`, creates a dedicated `tap0901` adapter, configures Windows Firewall rules (AirDrop, AirPlay, mDNS & Python), creates Start Menu/Desktop shortcuts, and registers clean uninstallation. |
+| **`AiroSharePlay-Portable-v*-win-x64.exe`** | Zero-install portability | Self-extracting single executable (`%LOCALAPPDATA%\AiroSharePlay\portable-*`). AirPlay runs immediately; click **Enable AirDrop Service** once (UAC) to stage the service into ACL-protected `C:\ProgramData\AiroSharePlay\Service` and provision driver trust, TAP adapter & firewall rules cleanly. |
+| **`AiroSharePlay-v*-win-x64.zip`** | Manual inspection / unzip | Full standalone release directory alongside `SHA256SUMS.txt`. |
+
+### Verify Checksums (PowerShell)
+```powershell
+Get-FileHash .\AiroSharePlay-Setup-v*-win-x64.exe -Algorithm SHA256
+# Compare against the matching entry in SHA256SUMS.txt
+```
+
+---
+
+## Requirements & Hardware Support
+
+- **OS:** Windows 10 (build 19041+) or Windows 11 (`x64`)
+- **Runtime:** `.NET 8 Desktop Runtime` *(already bundled inside self-contained GitHub Release installers)* and **Microsoft Edge WebView2 Runtime** *(preinstalled on modern Windows 10/11)*
+- **AirPlay:** Works on any Windows PC connected via Ethernet or Wi-Fi on the same LAN as the Apple device
+- **AirDrop (`AWDL`):** Supports **33 active PCIe Wi-Fi card profiles** validated by `AiroSharePlayService.exe --selftest`:
+  - **Concurrent Mode *(Wi-Fi + AirDrop simultaneously)*:** Intel AX200 / AX201 / AX210 / AX211 / AX411 / AX203 / 9560 / BE200 / BE201 families, MediaTek MT7902 / MT7921 / MT7922 / MT7925 (uses the bundled WHCP-signed `tap0901` virtual bridge while running AWDL)
+  - **On-Demand Mode:** Realtek RTL8852BE / RTL8852CE / RTL8922AE & MediaTek MT7927 (Windows keeps Wi-Fi normally and switches only during AirDrop transfers)
+
+### Firewall Ports Provisioned Automatically
+- **AirDrop (Link-Local `fe80::/64`):** `TCP 8771–8779, 18771–18779, 28771–28779` · `UDP 5353`
+- **AirPlay & mDNS (`Any` local interface):** `TCP 7000–7010` · `UDP 7000–7010, 5353` · Bundled `python.exe` inbound allow rule
+
+---
+
+## Architecture & Repository Layout
+
+```text
+AiroSharePlay/
+├── src/
+│   ├── AiroSharePlay.App/        # WPF UI (MainWindow, AirPlayWindow WebView2 host, RadarCanvas, Themes)
+│   ├── AiroSharePlay.Core/       # Process bridges (AirDropEngine, AirPlayEngine, ServiceBridge, Settings, Transfer helpers)
+│   ├── AiroSharePlay.Service/    # LocalSystem Windows service (awdl0/radio Supervisor, Card/TAP/Firewall ServiceSetup)
+│   └── engines/
+│       ├── airdrop/              # Python AWDL AirDrop receiver, sender, mDNS, TLS identity & BLE integration
+│       ├── airplay/              # Python RTSP/PlayFair receiver, mDNS responder & WebSocket/WebCodecs viewer
+│       └── scripts/              # Windows WinRT BLE wake beacon script (airdrop-beacon.ps1)
+├── runtime/                      # Self-contained binaries (python, pydeps, awdl, driver, radio, firmware, tap)
+├── tests/
+│   └── AiroSharePlay.Tests/      # Unit, driver thumbprint, AirPlay RTSP/TEARDOWN, and transfer helper tests
+├── scripts/
+│   ├── build.ps1                 # Build solution and stage runtime + engines into ./dist
+│   ├── test.ps1                  # Run full automated .NET, Python AirPlay/AirDrop, Service & UI self-tests
+│   ├── package.ps1               # Compile Portable EXE, Setup Wizard EXE, ZIP, SHA256SUMS & RELEASE_NOTES
+│   └── run.ps1                   # Launch staged ./dist build
+└── .github/workflows/
+    ├── ci.yml                    # Build & test pipeline on push / pull request to main
+    └── release.yml               # Tag-triggered (v*) automated GitHub Release workflow
+```
+
+---
 
 ## Build, Test & Package Locally
 
 ```powershell
-# Build Release (App + Service + Engines) into ./dist
+# 1. Build Release binaries & stage engines/runtime into .\dist
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 
-# Run unit, AirPlay RTSP/GOP/POST /stop, AiroSharePlayService, and UI self-tests
+# 2. Run all unit, RTSP handshake, GOP replay, POST /stop, service & UI self-tests
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
 
-# Package Portable EXE, Setup Installer EXE, Portable ZIP & SHA256SUMS into ./release
+# 3. Package Portable EXE, Setup Installer EXE, ZIP & SHA256SUMS into .\release
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1
 
-# Launch AiroSharePlay
+# 4. Run locally
 powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
-## Releases & CI
+> [!NOTE]
+> `ci.yml` validates builds and tests on pushes and pull requests to `main`. Full GitHub Releases are published automatically by `release.yml` only when pushing a version tag (`v*`, e.g. `git push origin v1.0.23`) or running **Actions → Auto Release → Run workflow**.
 
-- `.github/workflows/ci.yml`: Runs Solution build, `.NET` unit/RTSP tests, `airplay-bridge.py --selftest`, `AiroSharePlayService --selftest`, WebSocket GOP + `POST /stop` tests, and `--ui-selftest` on every push and pull request.
-- `.github/workflows/release.yml`: Triggered on `v*` tag pushes (or `workflow_dispatch`) — builds, tests, packages `AiroSharePlay-Portable-v<version>-win-x64.exe`, `AiroSharePlay-Setup-v<version>-win-x64.exe`, `AiroSharePlay-v<version>-win-x64.zip`, and `SHA256SUMS.txt`, and publishes a formatted GitHub Release page using the matching section of [CHANGELOG.md](CHANGELOG.md).
+---
+
+## Quick Troubleshooting
+
+- **iPhone or Mac doesn't appear on Radar:** Switch AirDrop visibility on your Apple device to **Everyone for 10 Minutes**, ensure Bluetooth is enabled on your PC, or click **Scan Nearby**.
+- **AirDrop banner shows "Repair AirDrop Service":** Click **Repair AirDrop Service** (UAC) once to re-verify the driver certificate, add `winawdl_regproxy.inf` to the Windows Driver Store, provision `tap0901`, and refresh firewall rules.
+- **AirPlay PC not listed in iPhone Screen Mirroring:** Confirm your PC and iPhone are on the same local router/subnet (Ethernet + Wi-Fi on the same LAN is supported) and allow UDP `5353` + TCP `7000–7010` on Private/Public firewall profiles.
+
+---
+
+## Developer
+
+Created and maintained by **Asep Sayyad ([@asepsayyad007](https://github.com/asepsayyad007))** — [asepsayyad007.in](https://asepsayyad007.in/)
+
+Other Windows tools by the author:
+- **[AiroSync](https://apps.microsoft.com/detail/9MXVQTC36LTS)** — High-speed local Wi-Fi file transfers, universal clipboard sync, remote trackpad & PC control *(Microsoft Store)*
+- **[AiroSpeedMonitor](https://apps.microsoft.com/detail/9P9LR6P69D8N)** — Real-time network bandwidth telemetry & floating Windows HUD *(Microsoft Store)*
+
+---
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Released under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
