@@ -43,6 +43,11 @@
 - **Hardware-Accelerated, Low-Latency Video:** Direct `VideoDecoder.output` rendering onto a zero-copy WebGL2 GPU texture presenter (Canvas 2D fallback), OpenSSL `libcrypto-3.dll` AES-128 CTR frame decryption, non-blocking async WebSocket frame queue, and atomic GOP replay on reconnect.
 - **Auto-Enabled Audio:** Automatically unlocks AAC-ELD mirroring sound and lossless ALAC playback (`--autoplay-policy=no-user-gesture-required` + eager `AudioContext` resume) with clean, unobtrusive **Audio** and red **Stop** overlay buttons.
 
+### Wi-Fi Clipboard & 2 iOS Shortcuts (`mDNS`)
+- **All Content Types Over Local Wi-Fi:** Syncs text, HTTP/HTTPS links, rich text, images (PNG/JPEG/HEIC), and files between iPhone/iPad and Windows over an authenticated LAN HTTP server + mDNS hostname (`<pc>-airo.local:47890`).
+- **2 iOS Shortcuts + Mobile Web Companion:** Built-in QR code & Safari companion page support **Send to PC** (`POST /clip`) and **Copy from PC** (`GET /clip`), with configurable iCloud Shortcut links in Settings.
+- **Smart PC Automation & Last-5 History:** Auto-copies incoming items to Windows clipboard, optionally auto-opens incoming links in your default browser, captures `Ctrl+C` copies cleanly (skipping concealed password-manager entries), and keeps the **Last 5** clipboard items ready with one-click **Copy** and **Open**.
+
 ### Native Windows Experience
 - **Themes & Shell:** Dark, Light, and Follow-Windows theme switching with Windows 11 DWM title-bar styling.
 - **Single-Instance & System Tray:** Re-launching brings the active window to front immediately; clean tray **Quit** returns the Wi-Fi card back to Windows' vendor driver.
@@ -81,6 +86,7 @@ Get-FileHash .\AiroSharePlay-Setup-v*-win-x64.exe -Algorithm SHA256
 ### Firewall Ports Provisioned Automatically
 - **AirDrop (Link-Local `fe80::/64`):** `TCP 8771–8779, 18771–18779, 28771–28779` · `UDP 5353`
 - **AirPlay & mDNS (`Any` local interface):** `TCP 7000–7010` · `UDP 7000–7010, 5353` · Bundled `python.exe` inbound allow rule
+- **Wi-Fi Clipboard (`Any` local interface):** `TCP 47890` · `AiroSharePlay.exe` inbound allow rule
 
 ---
 

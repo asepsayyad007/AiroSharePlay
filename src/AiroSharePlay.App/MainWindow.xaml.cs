@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using AiroSharePlay.Core;
 using Forms = System.Windows.Forms;
 
@@ -14,6 +16,7 @@ public partial class MainWindow : Window
 {
     readonly App _app;
     readonly ObservableCollection<string> _stagedFiles = [];
+    string _lastQrUrl = "";
 
     public MainWindow(App app)
     {
@@ -21,10 +24,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         OffersList.ItemsSource = _app.Offers;
         PeersList.ItemsSource = _app.Peers;
+        ClipHistoryList.ItemsSource = _app.ClipboardItems;
         Radar.ItemsSource = _app.Peers;
         Radar.PeerClicked += SendOrPickAndSend;
         Radar.FilesDroppedOnPeer += (peerId, files) => _app.SendFilesToPeer(peerId, files);
         _app.Peers.CollectionChanged += (_, _) => UpdatePeerView();
+        _app.ClipboardItems.CollectionChanged += (_, _) => RefreshClipboardUi();
         SourceInitialized += (_, _) => NativeBackdrop.ApplyWindowChrome(this, NativeBackdrop.IsDarkPreferred(_app.Settings.ThemeMode));
         Loaded += (_, _) =>
         {
@@ -32,6 +37,7 @@ public partial class MainWindow : Window
             if (ver is not null) AboutVersionText.Text = $"v{ver.Major}.{ver.Minor}.{ver.Build}";
             RefreshSettingsUi();
             RefreshStatus();
+            RefreshClipboardUi();
             UpdatePeerView();
         };
     }
@@ -153,6 +159,15 @@ public partial class MainWindow : Window
             ApSoundBox.IsChecked = s.AirPlaySound;
             ApMusicBox.IsChecked = s.AirPlayMusic;
 
+            ClipEnabledBox.IsChecked = s.ClipboardEnabled;
+            ClipAutoCopyBox.IsChecked = s.ClipboardAutoCopy;
+            ClipAutoOpenLinksBox.IsChecked = s.ClipboardAutoOpenLinks;
+            ClipAutoCaptureBox.IsChecked = s.ClipboardAutoCapturePc;
+            ClipMdnsBox.Text = s.ClipboardMdnsHost;
+            ClipPortBox.Text = s.ClipboardPort.ToString();
+            ClipSendUrlBox.Text = s.SendToPcShortcutUrl;
+            ClipCopyUrlBox.Text = s.CopyFromPcShortcutUrl;
+
             var compat = _app.WifiCompatibility;
             bool hwOk = compat.CanUseAirDrop;
             SetAirDropOnBox.IsEnabled = hwOk;
@@ -220,14 +235,21 @@ public partial class MainWindow : Window
         if (NavNearby is not null) NavNearby.IsChecked = true;
     }
 
+    public void SelectClipboardTab()
+    {
+        if (NavClipboard is not null) NavClipboard.IsChecked = true;
+    }
+
     void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageNearby is null) return;
         PageNearby.Visibility = NavNearby.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAirPlay.Visibility = NavAirPlay.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageClipboard.Visibility = NavClipboard.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavNearby.IsChecked == true) _app.TriggerNearbyScan();
+        if (NavClipboard.IsChecked == true) RefreshClipboardUi();
     }
 
     void QuickAutoAccept_Click(object sender, RoutedEventArgs e)
@@ -388,6 +410,143 @@ public partial class MainWindow : Window
     void OpenAirPlay_Click(object sender, RoutedEventArgs e) => _app.ShowAirPlayWindow();
     void StopAirPlay_Click(object sender, RoutedEventArgs e) => _app.AirPlay.EndSession();
 
+    public void RefreshClipboardUi()
+    {
+        if (ClipStatusText is null) return;
+        var s = _app.Settings;
+        bool running = _app.ClipboardServer.IsRunning;
+        int port = running ? _app.ClipboardServer.Port : s.ClipboardPort;
+        string mdns = $"{s.ClipboardMdnsHost}.local";
+        ClipStatusText.Text = !s.ClipboardEnabled
+            ? "Wi-Fi Clipboard server is paused (enable in Settings)"
+            : running
+                ? $"Listening via mDNS: http://{mdns}:{port}"
+                : $"Could not listen on port {s.ClipboardPort} (check if another app uses this port)";
+
+        var ips = MdnsResponder.GetLanIpv4Addresses();
+        ClipLanFallbackText.Text = ips.Count > 0
+            ? $"LAN IP fallback: {string.Join(", ", ips.Take(2).Select(ip => $"http://{ip}:{port}"))} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}"
+            : $"Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}";
+
+        var endpoint = $"http://{mdns}:{port}/clip?t={Uri.EscapeDataString(s.ClipboardToken)}";
+        var portalUrl = $"http://{mdns}:{port}/?t={Uri.EscapeDataString(s.ClipboardToken)}";
+        ClipEndpointPreview.Text = $"Shortcut URL: {endpoint}";
+
+        EmptyClipHistoryCard.Visibility = _app.ClipboardItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        OpenSendIcloudBtn.Tag = s.SendToPcShortcutUrl;
+        OpenSendIcloudBtn.Visibility = string.IsNullOrEmpty(s.SendToPcShortcutUrl) ? Visibility.Collapsed : Visibility.Visible;
+        OpenCopyIcloudBtn.Tag = s.CopyFromPcShortcutUrl;
+        OpenCopyIcloudBtn.Visibility = string.IsNullOrEmpty(s.CopyFromPcShortcutUrl) ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!string.Equals(_lastQrUrl, portalUrl, StringComparison.Ordinal))
+        {
+            _lastQrUrl = portalUrl;
+            try { ClipQrImage.Source = BuildQrBitmap(portalUrl, scale: 6); }
+            catch { ClipQrImage.Source = null; }
+        }
+    }
+
+    static BitmapSource BuildQrBitmap(string url, int scale = 6)
+    {
+        var matrix = QrCodeGenerator.Encode(url);
+        int n = matrix.GetLength(0);
+        const int quiet = 4;
+        int side = (n + quiet * 2) * scale;
+        var pixels = new byte[side * side];
+        Array.Fill(pixels, (byte)255);
+        for (int my = 0; my < n; my++)
+        {
+            for (int mx = 0; mx < n; mx++)
+            {
+                if (!matrix[my, mx]) continue;
+                int y0 = (my + quiet) * scale;
+                int x0 = (mx + quiet) * scale;
+                for (int dy = 0; dy < scale; dy++)
+                {
+                    int row = (y0 + dy) * side + x0;
+                    for (int dx = 0; dx < scale; dx++)
+                        pixels[row + dx] = 0;
+                }
+            }
+        }
+        var bmp = BitmapSource.Create(side, side, 96, 96, PixelFormats.Gray8, null, pixels, side);
+        bmp.Freeze();
+        return bmp;
+    }
+
+    void ShowClipFeedback(string msg)
+    {
+        ClipFeedbackText.Text = msg;
+        ClipFeedbackText.Visibility = Visibility.Visible;
+    }
+
+    void CapturePcClip_Click(object sender, RoutedEventArgs e)
+    {
+        _app.CapturePcClipboardNow();
+        ShowClipFeedback(_app.ClipboardItems.Count > 0
+            ? $"Captured: {_app.ClipboardItems[0].Title}"
+            : "Windows clipboard is empty or protected.");
+    }
+
+    void StageTextForMobile_Click(object sender, RoutedEventArgs e)
+    {
+        var txt = ClipStageBox.Text;
+        if (string.IsNullOrWhiteSpace(txt))
+        {
+            ShowClipFeedback("Type or paste text/URL first.");
+            return;
+        }
+        if (_app.StageTextForMobile(txt) is { } staged)
+        {
+            ClipStageBox.Clear();
+            ShowClipFeedback($"Ready for Copy from PC shortcut: {staged.Title}");
+        }
+    }
+
+    void CopyClipEndpoint_Click(object sender, RoutedEventArgs e)
+    {
+        var s = _app.Settings;
+        int port = _app.ClipboardServer.IsRunning ? _app.ClipboardServer.Port : s.ClipboardPort;
+        var url = $"http://{s.ClipboardMdnsHost}.local:{port}/clip?t={Uri.EscapeDataString(s.ClipboardToken)}";
+        if (PcClipboard.TryWriteText(url))
+            ShowClipFeedback("Copied Shortcut URL (mDNS) to clipboard.");
+    }
+
+    void OpenClipPortal_Click(object sender, RoutedEventArgs e)
+    {
+        int port = _app.ClipboardServer.IsRunning ? _app.ClipboardServer.Port : _app.Settings.ClipboardPort;
+        var localUrl = $"http://127.0.0.1:{port}/?t={Uri.EscapeDataString(_app.Settings.ClipboardToken)}";
+        Process.Start(new ProcessStartInfo(localUrl) { UseShellExecute = true });
+    }
+
+    void ResetClipToken_Click(object sender, RoutedEventArgs e)
+    {
+        _app.RegenerateClipboardToken();
+        ShowClipFeedback("Generated new token — update your iOS Shortcuts or re-scan QR.");
+    }
+
+    void ClearClipHistory_Click(object sender, RoutedEventArgs e)
+    {
+        _app.ClearClipboardHistory();
+        ShowClipFeedback("Cleared recent clipboard history.");
+    }
+
+    void CopyClipItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ClipboardItem item })
+        {
+            _app.CopyHistoryItemToPc(item);
+            ShowClipFeedback($"Copied to Windows clipboard: {item.Title}");
+        }
+    }
+
+    void OpenClipItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ClipboardItem item })
+            App.OpenHistoryItem(item);
+    }
+
     bool _loadingSettings;
     void AirPlaySetting_Changed(object sender, RoutedEventArgs e)
     {
@@ -437,6 +596,14 @@ public partial class MainWindow : Window
             s.AirDropAutoAccept = SetAutoAcceptBox.IsChecked == true;
             s.AirDropMode = ModeOnDemand.IsChecked == true ? "ondemand" : ModeOff.IsChecked == true ? "off" : "concurrent";
             s.ThemeMode = ThemeLightBtn.IsChecked == true ? "Light" : ThemeSystemBtn.IsChecked == true ? "System" : "Dark";
+            s.ClipboardEnabled = ClipEnabledBox.IsChecked == true;
+            s.ClipboardAutoCopy = ClipAutoCopyBox.IsChecked == true;
+            s.ClipboardAutoOpenLinks = ClipAutoOpenLinksBox.IsChecked == true;
+            s.ClipboardAutoCapturePc = ClipAutoCaptureBox.IsChecked == true;
+            s.ClipboardMdnsHost = ClipMdnsBox.Text;
+            if (int.TryParse(ClipPortBox.Text.Trim(), out int clipPort)) s.ClipboardPort = clipPort;
+            s.SendToPcShortcutUrl = ClipSendUrlBox.Text;
+            s.CopyFromPcShortcutUrl = ClipCopyUrlBox.Text;
             SettingsStore.Save(s);
             _app.ApplyTheme();
             _app.ApplySettings(syncRadioMode: true);

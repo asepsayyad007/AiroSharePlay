@@ -41,6 +41,7 @@
         <StackPanel>
           <RadioButton x:Name="NavNearby" Style="{StaticResource NavTab}" Tag="&#xE896;" Content="Nearby Drop" GroupName="nav" IsChecked="True" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavAirPlay" Style="{StaticResource NavTab}" Tag="&#xE7F4;" Content="AirPlay Mirror" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavClipboard" Style="{StaticResource NavTab}" Tag="&#xE77F;" Content="Clipboard" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavSettings" Style="{StaticResource NavTab}" Tag="&#xE713;" Content="Settings" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavAbout" Style="{StaticResource NavTab}" Tag="&#xE946;" Content="About" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>
@@ -262,7 +263,107 @@
             </Border>
           </StackPanel>
 
-          <!-- VIEW 3: SETTINGS -->
+          <!-- VIEW 3: WI-FI CLIPBOARD & SHORTCUTS -->
+          <StackPanel x:Name="PageClipboard" Visibility="Collapsed">
+            <!-- Status & Quick Stage to Mobile -->
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource GhostBtn}" Content="Copy Shortcut URL" Margin="0,0,8,0" Click="CopyClipEndpoint_Click"/>
+                    <Button Style="{StaticResource PrimaryBtn}" Content="Capture PC Clipboard" Click="CapturePcClip_Click"/>
+                  </StackPanel>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Wi-Fi Clipboard Sync" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ClipStatusText" Text="Listening on http://airoshareplay.local:47890"
+                               FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ClipLanFallbackText" Text=""
+                               FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
+
+                <TextBlock Text="Send Text or Link to Mobile (or press Ctrl+C anywhere when Auto-Capture is On)"
+                           FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,6"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="Stage for iPhone" Margin="8,0,0,0" Click="StageTextForMobile_Click"/>
+                  <TextBox x:Name="ClipStageBox" Style="{StaticResource CleanTextBox}"/>
+                </DockPanel>
+                <TextBlock x:Name="ClipFeedbackText" Text="" FontSize="11.5" Foreground="{DynamicResource Accent}" Margin="0,6,0,0" Visibility="Collapsed"/>
+              </StackPanel>
+            </Border>
+
+            <!-- Last 5 Clipboard Items -->
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="Clear" Click="ClearClipHistory_Click"/>
+                  <TextBlock Text="Recent Clipboard (Last 5)" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <Border x:Name="EmptyClipHistoryCard" Background="{DynamicResource CardAltBg}" CornerRadius="10" Padding="14">
+                  <TextBlock Text="No clipboard items captured yet. Send from iPhone or copy text/images on PC."
+                             FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                </Border>
+
+                <ItemsControl x:Name="ClipHistoryList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource CardAltBg}" BorderBrush="{DynamicResource CardBorder}"
+                              BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,8">
+                        <DockPanel>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <Button Style="{StaticResource GhostBtn}" Content="Open" Margin="0,0,6,0"
+                                    Tag="{Binding}" Click="OpenClipItem_Click"
+                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVis}}"/>
+                            <Button Style="{StaticResource GhostBtn}" Content="Copy"
+                                    Tag="{Binding}" Click="CopyClipItem_Click"/>
+                          </StackPanel>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- 2 iOS Shortcuts + QR & mDNS -->
+            <Border Style="{StaticResource Card}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" HorizontalAlignment="Center" Margin="0,0,16,0">
+                  <Border Background="#FFFFFFFF" CornerRadius="10" Padding="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1">
+                    <Image x:Name="ClipQrImage" Width="136" Height="136" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                  </Border>
+                  <TextBlock Text="Scan to open Mobile Web &amp; URL" FontSize="11" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="2 iOS Shortcuts (All Content Types · mDNS)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                  <TextBlock Text="1. Send to PC — Get Clipboard → URL → Get Contents of URL (POST, Body: File = Clipboard) → Show Notification."
+                             FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                  <TextBlock Text="2. Copy from PC — URL → Get Contents of URL (GET) → Set Clipboard (assign to Back Tap or Action Button)."
+                             FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                  <TextBlock x:Name="ClipEndpointPreview" Text="" FontSize="11" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                  <WrapPanel>
+                    <Button Style="{StaticResource GhostBtn}" Content="Copy Endpoint URL" Margin="0,0,8,6" Click="CopyClipEndpoint_Click"/>
+                    <Button Style="{StaticResource GhostBtn}" Content="Open Companion Page" Margin="0,0,8,6" Click="OpenClipPortal_Click"/>
+                    <Button x:Name="OpenSendIcloudBtn" Style="{StaticResource PrimaryBtn}" Content="Send to PC (iCloud)" Margin="0,0,8,6" Click="OpenUrl_Click" Visibility="Collapsed"/>
+                    <Button x:Name="OpenCopyIcloudBtn" Style="{StaticResource PrimaryBtn}" Content="Copy from PC (iCloud)" Margin="0,0,8,6" Click="OpenUrl_Click" Visibility="Collapsed"/>
+                    <Button Style="{StaticResource GhostBtn}" Content="Reset Token" Margin="0,0,0,6" Click="ResetClipToken_Click"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- VIEW 4: SETTINGS -->
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <Border Style="{StaticResource Card}">
               <StackPanel>
@@ -313,6 +414,59 @@
                   <RadioButton x:Name="ModeOnDemand" Content="On-Demand" GroupName="radioMode" Foreground="{DynamicResource TextPrimary}" Margin="0,0,16,0"/>
                   <RadioButton x:Name="ModeOff" Content="Pause Radio" GroupName="radioMode" Foreground="{DynamicResource TextPrimary}"/>
                 </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Wi-Fi Clipboard &amp; iOS Shortcuts" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,10">
+                  <CheckBox x:Name="ClipEnabledBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
+                  <StackPanel>
+                    <TextBlock Text="Enable Wi-Fi Clipboard &amp; mDNS responder" FontWeight="Medium"/>
+                    <TextBlock Text="Run local LAN HTTP clipboard server and announce .local hostname" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <CheckBox x:Name="ClipAutoCopyBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
+                  <StackPanel>
+                    <TextBlock Text="Auto-copy incoming mobile clipboard to Windows" FontWeight="Medium"/>
+                    <TextBlock Text="Copy incoming text, links, images, or files onto PC clipboard immediately" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <CheckBox x:Name="ClipAutoOpenLinksBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
+                  <StackPanel>
+                    <TextBlock Text="Auto-open incoming links from mobile in browser" FontWeight="Medium"/>
+                    <TextBlock Text="Launch http/https URLs automatically when sent from iPhone/iPad" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="ClipAutoCaptureBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
+                  <StackPanel>
+                    <TextBlock Text="Auto-capture PC Ctrl+C copies for Copy from PC" FontWeight="Medium"/>
+                    <TextBlock Text="Keep latest PC copy ready (skips concealed password manager entries)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </DockPanel>
+                <Grid Margin="0,0,0,10">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="120"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="mDNS Hostname (.local)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="ClipMdnsBox" Style="{StaticResource CleanTextBox}" MaxLength="48"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Port" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="ClipPortBox" Style="{StaticResource CleanTextBox}" MaxLength="5"/>
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="Send to PC iCloud Shortcut URL (Optional)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4"/>
+                <TextBox x:Name="ClipSendUrlBox" Style="{StaticResource CleanTextBox}" Margin="0,0,0,8"/>
+                <TextBlock Text="Copy from PC iCloud Shortcut URL (Optional)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4"/>
+                <TextBox x:Name="ClipCopyUrlBox" Style="{StaticResource CleanTextBox}"/>
               </StackPanel>
             </Border>
 

@@ -400,11 +400,15 @@ internal static class SetupApp
 
         if (addFirewall)
         {
-            if (progress != null) progress(82, "Configuring Windows Firewall for AirPlay & mDNS...");
+            if (progress != null) progress(82, "Configuring Windows Firewall for AirPlay, Clipboard & mDNS...");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
             RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay TCP\" dir=in action=allow protocol=TCP localport=7000-7010 profile=any");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
             RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay UDP\" dir=in action=allow protocol=UDP localport=7000-7010,5353 profile=any");
+            RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay Clipboard TCP\"");
+            RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay Clipboard TCP\" dir=in action=allow protocol=TCP localport=47890 profile=any");
+            RunNetsh("advfirewall firewall delete rule name=all program=\"" + exePath + "\"");
+            RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay App\" dir=in action=allow program=\"" + exePath + "\" enable=yes profile=any");
         }
 
         if (progress != null) progress(90, "Creating shortcuts and uninstall registration...");
@@ -454,6 +458,8 @@ internal static class SetupApp
         if (progress != null) progress(50, "Removing firewall rules & shortcuts...");
         RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
         RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
+        RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay Clipboard TCP\"");
+        RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay App\"");
 
         foreach (var lnk in new[]
         {

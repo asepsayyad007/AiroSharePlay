@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -255,6 +257,107 @@ Check(!noWifiReport.CanUseAirDrop && noWifiReport.OverallLevel == WifiSupportLev
 var activeProxy = WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Intel Wi-Fi user-space register proxy (nekodrop)", "", "WinAwdlRadio"));
 Check(activeProxy.IsSupported && !activeProxy.AdapterName.Contains("nekodrop", StringComparison.OrdinalIgnoreCase),
     "WifiCompatibility normalizes active register-proxy adapter name without exposing legacy brand");
+
+// 7. Wi-Fi Clipboard settings, 5-item history, QR generator, mDNS & LAN HTTP Server
+var clipTmp = Path.Combine(Path.GetTempPath(), $"airoshareplay-clip-tests-{Environment.ProcessId}");
+Directory.CreateDirectory(clipTmp);
+try
+{
+    var cs = new AppSettings
+    {
+        DeviceName = "Asep Studio PC!",
+        ClipboardPort = 70000,
+        ClipboardMdnsHost = "",
+        ClipboardToken = "",
+        SendToPcShortcutUrl = "https://www.icloud.com/shortcuts/send123",
+        CopyFromPcShortcutUrl = "javascript:alert(1)",
+    };
+    SettingsStore.Normalize(cs);
+    Check(cs.ClipboardEnabled && cs.ClipboardAutoCopy && cs.ClipboardAutoOpenLinks && cs.ClipboardAutoCapturePc &&
+          cs.ClipboardPort == 47890 && cs.ClipboardToken.Length == 16 &&
+          cs.ClipboardMdnsHost == "asep-studio-pc-airo" &&
+          cs.SendToPcShortcutUrl == "https://www.icloud.com/shortcuts/send123" &&
+          cs.CopyFromPcShortcutUrl == "",
+        "SettingsStore clipboard & iCloud Shortcut URL normalization");
+
+    var hist = new ClipboardHistoryStore(Path.Combine(clipTmp, "history.json"), Path.Combine(clipTmp, "cache"));
+    var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
+    var imgItem = hist.AddBinary("iPhone", "Image", "shot.png", "image/png", fakePng);
+    string evictedPath = imgItem.SavedFilePath!;
+    for (int idx = 1; idx <= 5; idx++)
+        hist.AddText("iPhone", idx == 5 ? "https://github.com/asepsayyad007/AiroSharePlay" : $"item-{idx}");
+    var snap = hist.Snapshot();
+    Check(snap.Count == 5 && snap[0].Kind == "Link" && !File.Exists(evictedPath),
+        "ClipboardHistoryStore keeps last 5 items, classifies links & prunes evicted cache blobs");
+
+    var qr = QrCodeGenerator.Encode($"http://{cs.ClipboardMdnsHost}.local:47890/?t={cs.ClipboardToken}");
+    int qn = qr.GetLength(0);
+    Check(qn >= 29 && qn == qr.GetLength(1) && qr[0, 0] && !qr[1, 1] && qr[3, 3],
+        "QrCodeGenerator produces square ISO QR matrix with finder patterns");
+
+    // Minimal DNS query packet asking A record for "asep-studio-pc-airo.local"
+    var dnsPkt = new List<byte> { 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    foreach (var lbl in new[] { "asep-studio-pc-airo", "local" })
+    {
+        dnsPkt.Add((byte)lbl.Length);
+        dnsPkt.AddRange(Encoding.ASCII.GetBytes(lbl));
+    }
+    dnsPkt.AddRange(new byte[] { 0x00, 0x00, 0x01, 0x00, 0x01 });
+    var parsedQ = MdnsResponder.ParseQuestions(dnsPkt.ToArray());
+    Check(parsedQ.Count == 1 && parsedQ[0].Name == "asep-studio-pc-airo.local" && parsedQ[0].Type == 1,
+        "MdnsResponder.ParseQuestions parses .local A queries");
+
+    using var srv = new ClipboardServer();
+    ClipboardIncomingPayload? received = null;
+    ClipboardOutgoingPayload? outgoing = null;
+    srv.OnIncomingClipboardAsync = p => { received = p; return Task.FromResult(new ClipboardIncomingResult(true, "Copied to TestPC")); };
+    srv.OnProvideOutgoingAsync = () => Task.FromResult(outgoing);
+    srv.OnGetHistory = () => hist.Snapshot();
+    cs.ClipboardPort = 0; // ephemeral loopback port
+    bool started = srv.Start(cs);
+    Check(started && srv.Port > 0, "ClipboardServer binds ephemeral TCP port cleanly");
+
+    using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+    var baseUri = $"http://127.0.0.1:{srv.Port}";
+
+    var unauth = await http.GetAsync($"{baseUri}/clip");
+    Check(unauth.StatusCode == HttpStatusCode.Unauthorized, "ClipboardServer rejects unauthenticated /clip request");
+
+    using (var emptyReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUri}/clip?t={cs.ClipboardToken}"))
+    {
+        var emptyRes = await http.SendAsync(emptyReq);
+        Check(emptyRes.StatusCode == HttpStatusCode.NoContent, "ClipboardServer GET /clip returns 204 when PC clipboard empty");
+    }
+
+    var postText = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
+        new StringContent("https://github.com/asepsayyad007/AiroSharePlay", Encoding.UTF8, "text/plain"));
+    Check(postText.StatusCode == HttpStatusCode.OK && received?.Kind == "Link" &&
+          received.Text == "https://github.com/asepsayyad007/AiroSharePlay",
+        "ClipboardServer POST /clip receives UTF-8 link from Send to PC");
+
+    using (var binContent = new ByteArrayContent(fakePng))
+    {
+        binContent.Headers.TryAddWithoutValidation("Content-Type", "application/octet-stream");
+        var postPng = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}", binContent);
+        Check(postPng.StatusCode == HttpStatusCode.OK && received?.Kind == "Image" && received.ContentType == "image/png",
+            "ClipboardServer POST /clip sniffs binary PNG image from Send to PC");
+    }
+
+    outgoing = new ClipboardOutgoingPayload(Encoding.UTF8.GetBytes("From Windows PC"), "text/plain; charset=utf-8");
+    var getOut = await http.GetStringAsync($"{baseUri}/clip?t={cs.ClipboardToken}");
+    Check(getOut == "From Windows PC", "ClipboardServer GET /clip serves PC clipboard to Copy from PC");
+
+    var stateJson = await http.GetStringAsync($"{baseUri}/api/state?t={cs.ClipboardToken}");
+    var portalHtml = await http.GetStringAsync($"{baseUri}/?t={cs.ClipboardToken}");
+    var trav = await http.GetAsync($"{baseUri}/api/item/nothex?t={cs.ClipboardToken}");
+    Check(stateJson.Contains("asep-studio-pc-airo.local") && portalHtml.Contains("Send to PC") &&
+          portalHtml.Contains("Copy from PC") && trav.StatusCode == HttpStatusCode.NotFound,
+        "ClipboardServer serves companion portal, /api/state & blocks non-hex item IDs");
+}
+finally
+{
+    try { Directory.Delete(clipTmp, true); } catch { }
+}
 
 Console.WriteLine(failures == 0 ? "ALL_CORE_TESTS_PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

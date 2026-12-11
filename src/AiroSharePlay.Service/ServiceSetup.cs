@@ -389,6 +389,14 @@ public static class ServiceSetup
         RunExe(netsh, "advfirewall firewall add rule name=\"AiroSharePlay AirDrop mDNS\" dir=in action=allow protocol=UDP localport=5353 remoteip=fe80::/64 profile=any");
         RunExe(netsh, "advfirewall firewall add rule name=\"AiroSharePlay AirPlay TCP\" dir=in action=allow protocol=TCP localport=7000-7010 profile=any");
         RunExe(netsh, "advfirewall firewall add rule name=\"AiroSharePlay AirPlay UDP\" dir=in action=allow protocol=UDP localport=7000-7010,5353 profile=any");
+        RunExe(netsh, "advfirewall firewall add rule name=\"AiroSharePlay Clipboard TCP\" dir=in action=allow protocol=TCP localport=47890 profile=any");
+
+        var appExe = Path.Combine(appDir, "AiroSharePlay.exe");
+        if (File.Exists(appExe))
+        {
+            RunExe(netsh, $"advfirewall firewall delete rule name=all program=\"{appExe}\"");
+            RunExe(netsh, $"advfirewall firewall add rule name=\"AiroSharePlay App\" dir=in action=allow program=\"{appExe}\" enable=yes profile=any");
+        }
 
         var pyExe = FindBundledPython(appDir);
         if (pyExe is not null && File.Exists(pyExe))
@@ -421,6 +429,8 @@ public static class ServiceSetup
             "AiroSharePlay AirDrop mDNS",
             "AiroSharePlay AirPlay TCP",
             "AiroSharePlay AirPlay UDP",
+            "AiroSharePlay Clipboard TCP",
+            "AiroSharePlay App",
             "AiroSharePlay Python",
         })
         {

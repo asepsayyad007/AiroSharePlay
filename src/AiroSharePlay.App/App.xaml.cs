@@ -19,6 +19,10 @@ public partial class App : Application
     AirPlayWindow? _airPlayWindow;
     DispatcherTimer? _watchdogTimer;
     DispatcherTimer? _sweepTimer;
+    ClipWatch? _clipWatch;
+    uint _suppressClipSeq;
+    DateTime _suppressClipUntilUtc = DateTime.MinValue;
+    string _lastBalloonTab = "nearby";
 
     int _awdlIndex = -1;
     string _lastRadio = "";
@@ -30,9 +34,13 @@ public partial class App : Application
     public ServiceBridge Service { get; } = new();
     public AirDropEngine AirDrop { get; } = new();
     public AirPlayEngine AirPlay { get; } = new();
+    public ClipboardHistoryStore ClipboardHistory { get; private set; } = new();
+    public ClipboardServer ClipboardServer { get; } = new();
+    public MdnsResponder ClipboardMdns { get; } = new();
 
     public ObservableCollection<PeerDevice> Peers { get; } = [];
     public ObservableCollection<TransferOffer> Offers { get; } = [];
+    public ObservableCollection<ClipboardItem> ClipboardItems { get; } = [];
 
     public WifiCompatibilityReport WifiCompatibility { get; private set; } =
         new(WifiSupportLevel.NoneDetected, false, "", "", []);
@@ -134,6 +142,7 @@ public partial class App : Application
         WireService();
         WireAirDrop();
         WireAirPlay();
+        WireClipboard();
         InitTray();
 
         Service.Start();
@@ -424,6 +433,7 @@ public partial class App : Application
     public void ApplySettings(bool syncRadioMode = false)
     {
         AirPlay.Apply(Settings);
+        ApplyClipboardSettings();
         if (!IsAirDropHardwareSupported)
         {
             _ = AirDrop.StopAsync();
@@ -433,6 +443,222 @@ public partial class App : Application
         if (!Settings.AirDropEnabled) _ = AirDrop.StopAsync();
         else if (AirDrop.Running) AirDrop.Apply(Settings);
         else _ = RestartAirDropAsync();
+    }
+
+    void ApplyClipboardSettings()
+    {
+        if (Settings.ClipboardEnabled)
+        {
+            if (ClipboardServer.Start(Settings))
+                ClipboardMdns.Start(Settings.ClipboardMdnsHost, Settings.DeviceName, ClipboardServer.Port);
+            else
+                ClipboardMdns.Stop();
+        }
+        else
+        {
+            ClipboardMdns.Stop();
+            ClipboardServer.Stop();
+        }
+        _mainWindow?.RefreshClipboardUi();
+    }
+
+    void WireClipboard()
+    {
+        RefreshClipboardCollection();
+        ClipboardServer.Log += msg => AppLogger.Write("clipboard", msg);
+        ClipboardServer.OnIncomingClipboardAsync = HandleIncomingClipboardAsync;
+        ClipboardServer.OnProvideOutgoingAsync = ProvideOutgoingClipboardAsync;
+        ClipboardServer.OnGetHistory = () => ClipboardHistory.Snapshot();
+        ClipboardServer.OnGetHistoryItemPayload = GetHistoryItemPayload;
+        _clipWatch = new ClipWatch(OnPcClipboardChanged);
+    }
+
+    void OnPcClipboardChanged(uint seq)
+    {
+        if (!Settings.ClipboardEnabled || !Settings.ClipboardAutoCapturePc) return;
+        if (seq == _suppressClipSeq || DateTime.UtcNow < _suppressClipUntilUtc) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => CapturePcClipboardNow(silent: true));
+    }
+
+    void SuppressClipboardEcho()
+    {
+        _suppressClipSeq = ClipWatch.SequenceNumber();
+        _suppressClipUntilUtc = DateTime.UtcNow.AddMilliseconds(1500);
+    }
+
+    public void CapturePcClipboardNow(bool silent = false)
+    {
+        var captured = PcClipboard.TryRead();
+        if (captured is null) return;
+        if (captured.Kind is "Image" or "File")
+        {
+            ClipboardHistory.AddBinary("PC", captured.Kind, captured.FileName ?? "clipboard.bin", captured.ContentType, captured.Data);
+        }
+        else
+        {
+            ClipboardHistory.AddText("PC", captured.Text, captured.Rtf);
+        }
+        RefreshClipboardCollection();
+        if (!silent) AppLogger.Write("clipboard", $"Captured PC clipboard ({captured.Kind})");
+    }
+
+    public ClipboardItem? StageTextForMobile(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var item = ClipboardHistory.AddText("PC", text);
+        if (Settings.ClipboardAutoCopy)
+        {
+            SuppressClipboardEcho();
+            PcClipboard.TryWriteText(item.TextContent);
+            _suppressClipSeq = ClipWatch.SequenceNumber();
+        }
+        RefreshClipboardCollection();
+        return item;
+    }
+
+    public void CopyHistoryItemToPc(ClipboardItem item)
+    {
+        SuppressClipboardEcho();
+        if (item.Kind is "Image" or "File")
+        {
+            var data = !string.IsNullOrWhiteSpace(item.SavedFilePath) && File.Exists(item.SavedFilePath)
+                ? File.ReadAllBytes(item.SavedFilePath)
+                : [];
+            PcClipboard.TryWriteImageOrFile(data, item.SavedFilePath ?? "", item.Kind == "Image");
+        }
+        else
+        {
+            PcClipboard.TryWriteText(item.TextContent, item.RtfContent);
+        }
+        _suppressClipSeq = ClipWatch.SequenceNumber();
+    }
+
+    public static void OpenHistoryItem(ClipboardItem item)
+    {
+        try
+        {
+            if (item.IsLink)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.TextContent) { UseShellExecute = true });
+            else if (!string.IsNullOrWhiteSpace(item.SavedFilePath) && File.Exists(item.SavedFilePath))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.SavedFilePath) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    public void ClearClipboardHistory()
+    {
+        ClipboardHistory.Clear();
+        RefreshClipboardCollection();
+    }
+
+    public void RegenerateClipboardToken()
+    {
+        Settings.ClipboardToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        SettingsStore.Save(Settings);
+        ClipboardServer.UpdateMetadata(Settings);
+        _mainWindow?.RefreshClipboardUi();
+    }
+
+    void RefreshClipboardCollection()
+    {
+        var items = ClipboardHistory.Snapshot();
+        ClipboardItems.Clear();
+        foreach (var it in items) ClipboardItems.Add(it);
+        _mainWindow?.RefreshClipboardUi();
+    }
+
+    Task<ClipboardIncomingResult> HandleIncomingClipboardAsync(ClipboardIncomingPayload payload)
+    {
+        return Dispatcher.InvokeAsync(() =>
+        {
+            if (payload.Kind is "Image" or "File")
+            {
+                var saveSubdir = payload.Kind == "File" ? Path.Combine(Settings.SaveFolder, "Clipboard") : null;
+                var item = ClipboardHistory.AddBinary("iPhone", payload.Kind, payload.FileName ?? "clipboard.bin", payload.ContentType, payload.Data, saveSubdir);
+                if (Settings.ClipboardAutoCopy)
+                {
+                    SuppressClipboardEcho();
+                    PcClipboard.TryWriteImageOrFile(payload.Data, item.SavedFilePath ?? "", payload.Kind == "Image");
+                    _suppressClipSeq = ClipWatch.SequenceNumber();
+                }
+                RefreshClipboardCollection();
+                NotifyClipboardToast($"iPhone sent {payload.Kind}", item.Title);
+                return new ClipboardIncomingResult(true, payload.Kind == "Image"
+                    ? $"Image copied to {Settings.DeviceName}"
+                    : $"Saved {item.Title} on {Settings.DeviceName}");
+            }
+
+            var textItem = ClipboardHistory.AddText("iPhone", payload.Text, payload.Kind == "RichText" ? payload.Text : null);
+            bool copied = false;
+            if (Settings.ClipboardAutoCopy)
+            {
+                SuppressClipboardEcho();
+                copied = PcClipboard.TryWriteText(textItem.TextContent, textItem.RtfContent);
+                _suppressClipSeq = ClipWatch.SequenceNumber();
+            }
+
+            bool opened = false;
+            if (Settings.ClipboardAutoOpenLinks && textItem.IsLink)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(textItem.TextContent) { UseShellExecute = true });
+                    opened = true;
+                }
+                catch { }
+            }
+
+            RefreshClipboardCollection();
+            NotifyClipboardToast(opened ? "Opened link from iPhone" : "Clipboard from iPhone", textItem.Title);
+
+            var reply = (opened, copied) switch
+            {
+                (true, true) => $"Copied & opened link on {Settings.DeviceName}",
+                (true, false) => $"Opened link on {Settings.DeviceName}",
+                (false, true) => $"Copied to {Settings.DeviceName}",
+                _ => $"Saved to {Settings.DeviceName} clipboard history",
+            };
+            return new ClipboardIncomingResult(true, reply);
+        }).Task;
+    }
+
+    Task<ClipboardOutgoingPayload?> ProvideOutgoingClipboardAsync()
+    {
+        return Dispatcher.InvokeAsync<ClipboardOutgoingPayload?>(() =>
+        {
+            if (Settings.ClipboardAutoCapturePc || ClipboardHistory.Latest() is null)
+            {
+                var live = PcClipboard.TryRead();
+                if (live is not null)
+                    return new ClipboardOutgoingPayload(live.Data, live.ContentType, live.FileName);
+            }
+            if (ClipboardHistory.Latest() is { } item)
+                return GetHistoryItemPayload(item.Id);
+            return null;
+        }).Task;
+    }
+
+    ClipboardOutgoingPayload? GetHistoryItemPayload(string id)
+    {
+        var item = ClipboardHistory.Snapshot().FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (item is null) return null;
+        if (item.Kind is "Image" or "File")
+        {
+            if (string.IsNullOrWhiteSpace(item.SavedFilePath) || !File.Exists(item.SavedFilePath)) return null;
+            return new ClipboardOutgoingPayload(File.ReadAllBytes(item.SavedFilePath), item.ContentType, item.FileName);
+        }
+        return new ClipboardOutgoingPayload(System.Text.Encoding.UTF8.GetBytes(item.TextContent ?? ""), "text/plain; charset=utf-8");
+    }
+
+    void NotifyClipboardToast(string title, string body)
+    {
+        try
+        {
+            _lastBalloonTab = "clipboard";
+            _tray?.ShowBalloonTip(5000, title, string.IsNullOrWhiteSpace(body) ? "Received clipboard item" : body, Forms.ToolTipIcon.Info);
+            System.Media.SystemSounds.Asterisk.Play();
+        }
+        catch { }
     }
 
     async Task RestartAirDropAsync()
@@ -509,6 +735,7 @@ public partial class App : Application
         try
         {
             var (title, body) = AirDropTransferHelper.FormatIncomingNotification(sender, summary, totalBytes, autoAccept);
+            _lastBalloonTab = "nearby";
             _tray?.ShowBalloonTip(7000, title, body, Forms.ToolTipIcon.Info);
             System.Media.SystemSounds.Asterisk.Play();
         }
@@ -625,7 +852,8 @@ public partial class App : Application
         _tray.BalloonTipClicked += (_, _) => Dispatcher.Invoke(() =>
         {
             ShowMainWindow();
-            _mainWindow?.SelectNearbyTab();
+            if (_lastBalloonTab == "clipboard") _mainWindow?.SelectClipboardTab();
+            else _mainWindow?.SelectNearbyTab();
         });
     }
 
@@ -633,6 +861,9 @@ public partial class App : Application
     {
         _watchdogTimer?.Stop();
         _sweepTimer?.Stop();
+        _clipWatch?.Stop();
+        ClipboardMdns.Dispose();
+        ClipboardServer.Dispose();
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         _airPlayWindow?.CloseOnSessionEnd();
         AirPlay.Dispose();
@@ -659,6 +890,10 @@ public partial class App : Application
         SettingsStore.Normalize(Settings);
         ApplyTheme();
 
+        var tempClipDir = Path.Combine(Path.GetTempPath(), $"asp_uiselftest_{Environment.ProcessId}");
+        ClipboardHistory = new ClipboardHistoryStore(Path.Combine(tempClipDir, "history.json"), Path.Combine(tempClipDir, "cache"));
+        ClipboardHistory.AddText("iPhone", "https://github.com/asepsayyad007/AiroSharePlay");
+        RefreshClipboardCollection();
         WifiCompatibility = Core.WifiCompatibility.Evaluate([]);
         var mw = new MainWindow(this) { ShowInTaskbar = false, Left = -32000, Top = -32000 };
         mw.Show();
@@ -685,6 +920,7 @@ public partial class App : Application
         ap.Show();
         ap.FitVideoSize(1170, 2532);
         ap.CloseOnSessionEnd();
+        try { if (Directory.Exists(tempClipDir)) Directory.Delete(tempClipDir, true); } catch { }
 
         Console.WriteLine("PASS: UI self-test (Dark/Light MainWindow + AirPlayWindow + Settings intact)");
         return 0;
