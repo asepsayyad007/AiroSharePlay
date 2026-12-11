@@ -689,6 +689,7 @@ $sums = foreach ($art in @($portableExe, $setupExe, $zipPath)) {
 }
 $sumFile = Join-Path $releaseRoot 'SHA256SUMS.txt'
 $sums | Set-Content -LiteralPath $sumFile -Encoding ASCII
+& (Join-Path $PSScriptRoot 'release-notes.ps1') -Version $tag -OutFile (Join-Path $releaseRoot 'RELEASE_NOTES.md')
 
 Write-Host "Release artifacts created in ${releaseRoot}:"
 Get-ChildItem -LiteralPath $releaseRoot -File | Select-Object Name,Length | Format-Table -AutoSize

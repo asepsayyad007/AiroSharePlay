@@ -1,37 +1,48 @@
 # AiroSharePlay
 
-A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF interface.
+A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF application — **no external NekoDrop installation required**.
 
 ## Features
 
-- **Nearby Drop (Native AirDrop)**
-  - Animated NekoDrop-style **Radar Scanner** view (concentric guide rings, breathing hub halo, sweeping beam, staggered sonar ripples, and orbiting device nodes) plus **List** view.
-  - Drag-and-drop files directly onto any device node, `Ctrl+V` clipboard file staging, inline Accept/Decline offers, progress tracking, and Quick Auto-Accept toggle.
-  - Clear Bluetooth beacon status banner when Windows Bluetooth is turned off or when nearby devices are set to Contacts Only.
+- **Nearby Drop (Built-in Native AirDrop)**
+  - Bundled `AiroSharePlayService`, AirDrop Python engine (`engines\airdrop\`), Bluetooth LE wake beacon (`engines\scripts\airdrop-beacon.ps1`), and AWDL/Wi-Fi runtime — no separate NekoDrop setup needed.
+  - Animated **Radar Scanner** view (concentric guide rings, breathing center halo, staggered circular sonar ripples, and orbiting device nodes) plus **List** view.
+  - Drag-and-drop files onto any device node, `Ctrl+V` clipboard file staging, inline Accept/Decline offers, live progress tracking, and Quick Auto-Accept toggle.
+  - Clear status banners for **Enable AirDrop Service** (1-click UAC install when running Portable), Bluetooth off warnings, and Contacts Only hints.
 - **AirPlay Screen Mirroring & Audio**
   - Standalone native Edge `WebView2` viewer window (`AirPlayWindow`) — no external browser tabs and no AppContainer loopback blocks.
-  - Automatically opens on connect, fits the mobile screen's aspect ratio (`FitVideoSize`), supports `F11` / `Esc` fullscreen, plays synced AAC-ELD / ALAC audio, and closes automatically when mirroring ends on mobile.
-  - Buffered GOP keyframe + P-frame replay (`ViewerServer`) with exclusive Windows socket binding (`SO_EXCLUSIVEADDRUSE`) prevents port conflicts and startup macroblock artifacts.
-- **Themes & System Tray**
+  - Auto-enabled AAC-ELD / ALAC audio (`--autoplay-policy=no-user-gesture-required`) with minimal **Audio** and **Stop** overlay controls (`F11` / `Esc` / double-click for fullscreen).
+  - Low-latency H.264 pipeline: direct `VideoDecoder.output` WebGL2 GPU texture rendering (2D fallback), OpenSSL `libcrypto-3.dll` AES-128 CTR/CBC decryption, async WebSocket burst writer with atomic GOP replay, automatic aspect-ratio fit (`FitVideoSize`), and instant window close on **Stop** or mobile disconnect.
+- **Themes, Single-Instance & Tray**
   - Dark, Light, and Follow-Windows theme modes with Windows 11 DWM rounded dark/light title bars.
-  - Single-instance tray icon for background AirPlay & AirDrop listening.
+  - Single-instance tray icon that brings the main window cleanly to front on re-launch.
+
+## Download & Install (Windows 10 / 11 x64)
+
+Download from the [GitHub Releases](https://github.com/asepsayyad007/AiroSharePlay/releases) page:
+
+- **Installer (`AiroSharePlay-Setup-v<version>-win-x64.exe`) — Recommended:**
+  Installs to `C:\Program Files\AiroSharePlay`, registers & starts the built-in `AiroSharePlayService`, configures Windows Firewall rules (TCP `7000-7010`, UDP `7000-7010, 5353`), adds Start Menu & Desktop shortcuts, and registers clean uninstallation under Windows Installed Apps.
+- **Portable (`AiroSharePlay-Portable-v<version>-win-x64.exe`):**
+  Single self-extracting executable—double-click to run immediately without installing. AirPlay works out of the box; click **Enable AirDrop Service** in the banner if you want native AWDL AirDrop.
+- **Portable Archive (`AiroSharePlay-v<version>-win-x64.zip`):**
+  Unzipped application directory with `SHA256SUMS.txt` verification hashes.
 
 ## Requirements
 
 - Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into modern Windows 10/11).
-- Self-contained: AirPlay, the native AirDrop Python engine (`engines\airdrop\`), Python + crypto dependencies, and `AiroSharePlayService` are built directly into **AiroSharePlay** — **no external NekoDrop installation required**.
-- Run the **Setup** installer (`AiroSharePlay-Setup-v<version>-win-x64.exe`) to register `AiroSharePlayService` automatically, or click **Enable AirDrop Service** inside the **Portable** app when using native AWDL AirDrop.
+- Self-contained: AirPlay, AirDrop engine (`engines\airdrop\`), BLE wake beacon, `AiroSharePlayService.exe`, and runtime assets are bundled directly into AiroSharePlay — **no external NekoDrop installation required**.
 
-## Build, Test & Run Locally
+## Build, Test & Package Locally
 
 ```powershell
-# Build Release into ./dist
+# Build Release (App + Service + Engines) into ./dist
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 
-# Run unit, AirPlay RTSP/GOP, and offscreen WPF UI self-tests
+# Run unit, AirPlay RTSP/GOP/POST /stop, AiroSharePlayService, and UI self-tests
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
 
-# Package portable ZIP + SHA256SUMS into ./release
+# Package Portable EXE, Setup Installer EXE, Portable ZIP & SHA256SUMS into ./release
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1
 
 # Launch AiroSharePlay
@@ -40,8 +51,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 
 ## Releases & CI
 
-- `.github/workflows/ci.yml`: Runs builds, `.NET` unit/RTSP tests, Python `airplay-bridge.py --selftest`, WebSocket GOP replay tests, and `--ui-selftest` on every push and pull request.
-- `.github/workflows/release.yml`: Automatically builds, tests, packages `AiroSharePlay-v<version>-win-x64.zip` + `SHA256SUMS.txt`, and publishes a GitHub Release on `v*` tag pushes, manual dispatch, or commits to `main` when `VERSION` introduces a new unreleased version.
+- `.github/workflows/ci.yml`: Runs Solution build, `.NET` unit/RTSP tests, `airplay-bridge.py --selftest`, `AiroSharePlayService --selftest`, WebSocket GOP + `POST /stop` tests, and `--ui-selftest` on every push and pull request.
+- `.github/workflows/release.yml`: Automatically builds, tests, packages `AiroSharePlay-Portable-v<version>-win-x64.exe`, `AiroSharePlay-Setup-v<version>-win-x64.exe`, `AiroSharePlay-v<version>-win-x64.zip`, and `SHA256SUMS.txt`, and publishes a formatted GitHub Release page using the matching section of [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
