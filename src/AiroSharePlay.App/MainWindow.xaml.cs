@@ -188,6 +188,11 @@ public partial class MainWindow : Window
         StagedHint.Text = string.Join(", ", _stagedFiles.Select(Path.GetFileName).Take(4));
     }
 
+    public void SelectNearbyTab()
+    {
+        if (NavNearby is not null) NavNearby.IsChecked = true;
+    }
+
     void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageNearby is null) return;

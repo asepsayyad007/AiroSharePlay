@@ -166,5 +166,15 @@ if (tapDir is not null)
         "Bundled TAP-Windows runtime files present");
 }
 
+// 5. AirDropTransferHelper progress, decline warning & incoming notification formatting
+Check(Math.Abs((AirDropTransferHelper.ComputeProgressPercent(500, 1000, null) ?? 0) - 50.0) < 0.01,
+    "ComputeProgressPercent computes done/total percentage");
+var declined = AirDropTransferHelper.DescribeSendFailure("declined", "", "Asep's iPhone");
+Check(declined.CanRetry && declined.Message.Contains("declined") && declined.Message.Contains("retry"),
+    "DescribeSendFailure formats mobile decline retry prompt");
+var incomingNote = AirDropTransferHelper.FormatIncomingNotification("Asep's iPhone", "IMG_1234.HEIC", 2097152, false);
+Check(incomingNote.Title.Contains("Asep's iPhone") && incomingNote.Body.Contains("IMG_1234.HEIC") && incomingNote.Body.Contains("2 MB"),
+    "FormatIncomingNotification formats sender, item & size");
+
 Console.WriteLine(failures == 0 ? "ALL_CORE_TESTS_PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

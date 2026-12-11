@@ -145,3 +145,56 @@ public static class PeerRosterLogic
             list.Remove(item);
     }
 }
+
+public static class AirDropTransferHelper
+{
+    public static double? ComputeProgressPercent(long? done, long? total, double? explicitPercent)
+    {
+        if (explicitPercent.HasValue) return Math.Clamp(explicitPercent.Value, 0, 100);
+        if (done.HasValue && total is > 0) return Math.Clamp(done.Value * 100.0 / total.Value, 0, 100);
+        return null;
+    }
+
+    public static (bool CanRetry, string Title, string Message) DescribeSendFailure(
+        string state, string reason, string peerName, string? detail = null)
+    {
+        var who = string.IsNullOrWhiteSpace(peerName) ? "Mobile user" : peerName;
+        if (state is "declined" or "refused")
+        {
+            return (true, "Transfer Declined",
+                $"{who} declined the file transfer.\n\nDo you want to retry?");
+        }
+        if (state == "failed")
+        {
+            var why = reason switch
+            {
+                "no_answer" => $"{who} did not respond in time.",
+                "gone" or "unreachable" => $"{who} is no longer reachable over AirDrop.",
+                "stalled" => $"The transfer to {who} timed out.",
+                _ => $"Transfer to {who} failed{(string.IsNullOrWhiteSpace(detail) ? "" : $": {detail}")}."
+            };
+            return (true, "Transfer Not Completed", $"{why}\n\nDo you want to retry?");
+        }
+        return (false, "", "");
+    }
+
+    public static (string Title, string Body) FormatIncomingNotification(
+        string sender, string summary, long? totalBytes, bool autoAccept)
+    {
+        var who = string.IsNullOrWhiteSpace(sender) ? "Apple Device" : sender;
+        var item = string.IsNullOrWhiteSpace(summary) ? "incoming file(s)" : summary;
+        var sizePart = totalBytes is > 0 ? $" ({FormatByteSize(totalBytes.Value)})" : "";
+        var action = autoAccept
+            ? "Auto-accepting into your save folder."
+            : "Click to open AiroSharePlay and Accept or Decline.";
+        return ($"Incoming AirDrop from {who}", $"{item}{sizePart} — {action}");
+    }
+
+    public static string FormatByteSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):0.#} MB",
+        _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):0.##} GB",
+    };
+}

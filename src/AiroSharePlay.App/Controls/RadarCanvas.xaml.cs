@@ -94,7 +94,7 @@ public partial class RadarCanvas : UserControl
     void UpdateEmptyState()
     {
         bool hasAny = OrbitItems.Items.Count > 0;
-        EmptyRadarCaption.Visibility = hasAny ? Visibility.Collapsed : Visibility.Visible;
+        EmptyRadarInfo.Visibility = hasAny ? Visibility.Collapsed : Visibility.Visible;
     }
 
     static Ellipse NewGuideRing() => new() { StrokeThickness = 1, Fill = Brushes.Transparent, Opacity = 0.8 };

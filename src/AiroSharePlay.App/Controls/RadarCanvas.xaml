@@ -24,7 +24,7 @@
 
   <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
           BorderThickness="1" CornerRadius="14" ClipToBounds="True">
-    <Grid x:Name="Stage" MinHeight="320" Height="340" SizeChanged="Stage_SizeChanged">
+    <Grid x:Name="Stage" MinHeight="330" Height="356" SizeChanged="Stage_SizeChanged">
       <!-- Concentric sonar rings, center hub -->
       <Canvas x:Name="RingsCanvas" IsHitTestVisible="False"/>
 
@@ -67,12 +67,19 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <!-- Subtle bottom scanning caption when no peers yet -->
-      <TextBlock x:Name="EmptyRadarCaption"
-                 Text="Scanning nearby Apple devices..."
-                 FontSize="12" Foreground="{DynamicResource TextMuted}"
-                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12"
-                 IsHitTestVisible="False"/>
+      <!-- Subtle bottom scanning caption + setup note when no peers yet -->
+      <StackPanel x:Name="EmptyRadarInfo"
+                  HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                  Margin="16,0,16,10" IsHitTestVisible="False">
+        <TextBlock x:Name="EmptyRadarCaption"
+                   Text="Scanning nearby Apple devices..."
+                   FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                   TextAlignment="Center" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="EmptyRadarHint"
+                   Text="Open AirDrop on your Apple device (Everyone for 10 Minutes) or drag files onto this window."
+                   FontSize="11" Foreground="{DynamicResource TextMuted}"
+                   TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+      </StackPanel>
     </Grid>
   </Border>
 </UserControl>

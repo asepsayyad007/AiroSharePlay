@@ -23,6 +23,8 @@ public partial class App : Application
     int _awdlIndex = -1;
     string _lastRadio = "";
     bool _restartingAirDrop;
+    sealed record SendJob(string TxId, string PeerId, string PeerName, string[] Files);
+    readonly Dictionary<string, SendJob> _sendJobs = new(StringComparer.Ordinal);
 
     public AppSettings Settings { get; private set; } = new();
     public ServiceBridge Service { get; } = new();
@@ -270,15 +272,18 @@ public partial class App : Application
                     Status = Settings.AirDropAutoAccept ? "Receiving..." : "Wants to send files",
                 };
                 Offers.Insert(0, offer);
+                NotifyIncomingFile(sender, summary, (long?)o["total"], Settings.AirDropAutoAccept);
                 ShowMainWindow();
+                _mainWindow?.SelectNearbyTab();
                 break;
             }
             case "incoming":
                 if (Offers.FirstOrDefault(x => x.Id == id) is { } inc)
                 {
                     inc.IsPendingDecision = false;
-                    inc.Progress = Math.Clamp((double?)o["percent"] ?? 0, 0, 100);
-                    inc.Status = $"Receiving... {inc.Progress:0}%";
+                    if (AirDropTransferHelper.ComputeProgressPercent((long?)o["done"], (long?)o["total"], (double?)o["percent"]) is { } pct)
+                        inc.Progress = pct;
+                    inc.Status = inc.Progress > 0 ? $"Receiving... {inc.Progress:0}%" : "Receiving...";
                 }
                 break;
             case "stored":
@@ -300,21 +305,46 @@ public partial class App : Application
             case "send":
             {
                 var state = (string?)o["state"] ?? "";
-                var peerId = (string?)o["peer"] ?? "";
+                var reason = (string?)o["reason"] ?? "";
+                var detail = (string?)o["detail"] ?? "";
+                _sendJobs.TryGetValue(id, out var job);
+                var peerId = !string.IsNullOrWhiteSpace((string?)o["peer"]) ? (string)o["peer"]! : (job?.PeerId ?? "");
                 var peer = Peers.FirstOrDefault(p => p.Id == peerId);
-                if (peer is null) break;
-                if (state == "sending")
+                var peerName = peer?.Name ?? job?.PeerName ?? "Mobile user";
+
+                if (state is "asking" or "sending" or "finishing")
                 {
-                    peer.Busy = true;
-                    peer.Progress = Math.Clamp((double?)o["percent"] ?? 0, 0, 100);
-                    peer.Status = $"Sending {peer.Progress:0}%";
+                    if (peer is not null)
+                    {
+                        peer.Busy = true;
+                        var pct = AirDropTransferHelper.ComputeProgressPercent((long?)o["done"], (long?)o["total"], (double?)o["percent"]);
+                        peer.Progress = pct ?? 0;
+                        peer.Status = state switch
+                        {
+                            "asking" => "Waiting on device...",
+                            "finishing" => "Finishing...",
+                            _ => $"Sending {peer.Progress:0}%",
+                        };
+                    }
+                    break;
                 }
-                else
+
+                _sendJobs.Remove(id);
+                if (peer is not null)
                 {
                     peer.Busy = false;
                     peer.Progress = 0;
-                    peer.Status = state is "done" or "sent" ? "Sent!" : $"Transfer {state}";
-                    Service.TransferDone();
+                    peer.Status = state is "done" or "sent" ? "Sent!"
+                        : state is "declined" or "refused" ? "Declined"
+                        : $"Transfer {state}";
+                }
+                Service.TransferDone();
+
+                var (canRetry, title, prompt) = AirDropTransferHelper.DescribeSendFailure(state, reason, peerName, detail);
+                if (canRetry)
+                {
+                    var retryJob = job;
+                    Dispatcher.BeginInvoke(() => PromptRetryDeclinedSend(retryJob, title, prompt));
                 }
                 break;
             }
@@ -400,9 +430,61 @@ public partial class App : Application
 
     public void SendFilesToPeer(string peerId, string[] files)
     {
+        if (files.Length == 0) return;
         var txId = Guid.NewGuid().ToString("N")[..8];
-        if (!AirDrop.SendFiles(txId, peerId, files))
+        var peer = Peers.FirstOrDefault(p => p.Id == peerId);
+        var filesCopy = files.ToArray();
+        _sendJobs[txId] = new SendJob(txId, peerId, peer?.Name ?? "Mobile user", filesCopy);
+        if (peer is not null)
+        {
+            peer.Busy = true;
+            peer.Progress = 0;
+            peer.Status = "Preparing...";
+        }
+        if (!AirDrop.SendFiles(txId, peerId, filesCopy))
+        {
+            _sendJobs.Remove(txId);
+            if (peer is not null)
+            {
+                peer.Busy = false;
+                peer.Status = "Failed to start send";
+            }
             AppLogger.Write("airdrop", "Failed to enqueue send");
+        }
+    }
+
+    void NotifyIncomingFile(string sender, string summary, long? totalBytes, bool autoAccept)
+    {
+        try
+        {
+            var (title, body) = AirDropTransferHelper.FormatIncomingNotification(sender, summary, totalBytes, autoAccept);
+            _tray?.ShowBalloonTip(7000, title, body, Forms.ToolTipIcon.Info);
+            System.Media.SystemSounds.Asterisk.Play();
+        }
+        catch { }
+    }
+
+    void PromptRetryDeclinedSend(SendJob? job, string title, string prompt)
+    {
+        try
+        {
+            var firstLine = prompt.Split('\n')[0];
+            _tray?.ShowBalloonTip(5000, title, firstLine, Forms.ToolTipIcon.Warning);
+            System.Media.SystemSounds.Exclamation.Play();
+        }
+        catch { }
+
+        ShowMainWindow();
+        _mainWindow?.SelectNearbyTab();
+        var result = _mainWindow is { IsVisible: true }
+            ? MessageBox.Show(_mainWindow, prompt, $"AiroSharePlay · {title}", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+            : MessageBox.Show(prompt, $"AiroSharePlay · {title}", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+        if (result == MessageBoxResult.Yes && job is not null)
+        {
+            TriggerNearbyScan();
+            SendFilesToPeer(job.PeerId, job.Files);
+        }
     }
 
     public void AnswerOffer(string id, bool accept)
@@ -489,6 +571,11 @@ public partial class App : Application
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+        _tray.BalloonTipClicked += (_, _) => Dispatcher.Invoke(() =>
+        {
+            ShowMainWindow();
+            _mainWindow?.SelectNearbyTab();
+        });
     }
 
     async void QuitCleanly()
