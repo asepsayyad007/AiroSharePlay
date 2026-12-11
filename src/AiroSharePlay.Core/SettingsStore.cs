@@ -31,6 +31,7 @@ public sealed class AppSettings
     public bool ClipboardAutoCopy { get; set; } = true;
     public bool ClipboardAutoOpenLinks { get; set; } = true;
     public bool ClipboardAutoCapturePc { get; set; } = true;
+    public bool ClipboardRequireToken { get; set; }
     public int ClipboardPort { get; set; } = 47890;
     public string ClipboardMdnsHost { get; set; } = "";
     public string ClipboardToken { get; set; } = "";
@@ -88,8 +89,8 @@ public static class SettingsStore
             s.ThemeMode = "Dark";
         if (s.ClipboardPort is < 1024 or > 65535)
             s.ClipboardPort = 47890;
-        if (string.IsNullOrWhiteSpace(s.ClipboardToken) || s.ClipboardToken.Trim().Length < 12)
-            s.ClipboardToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(s.ClipboardToken) || s.ClipboardToken.Trim().Length < 4)
+            s.ClipboardToken = GetDefaultDeterministicToken();
         else
             s.ClipboardToken = s.ClipboardToken.Trim();
         s.ClipboardMdnsHost = string.IsNullOrWhiteSpace(s.ClipboardMdnsHost)
@@ -126,6 +127,21 @@ public static class SettingsStore
         var baseLabel = SanitizeMdnsLabel(deviceName);
         if (baseLabel.Length > 42) baseLabel = baseLabel[..42].TrimEnd('-');
         return baseLabel.EndsWith("-airo", StringComparison.Ordinal) ? baseLabel : $"{baseLabel}-airo";
+    }
+
+    public static string GetDefaultDeterministicToken()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            if (key?.GetValue("MachineGuid") is string guid && !string.IsNullOrWhiteSpace(guid))
+            {
+                var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("AiroSharePlayClip:" + guid.Trim()));
+                return Convert.ToHexString(hash)[..16].ToLowerInvariant();
+            }
+        }
+        catch { }
+        return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("AiroSharePlayClip:" + Environment.MachineName)))[..16].ToLowerInvariant();
     }
 
     public static string NormalizeOptionalHttpUrl(string? raw)

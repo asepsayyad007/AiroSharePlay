@@ -345,10 +345,10 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                  <TextBlock Text="2 iOS Shortcuts (All Content Types · mDNS)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                  <TextBlock Text="1. Send to PC — Get Clipboard → URL → Get Contents of URL (POST, Body: File = Clipboard) → Show Notification."
+                  <TextBlock Text="2 iOS Shortcuts (All Content Types · Permanent mDNS URL)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                  <TextBlock Text="1. Send to PC — Get Clipboard → URL → Get Contents of URL (POST, Body: File = Clipboard or Form) → Show Notification."
                              FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                  <TextBlock Text="2. Copy from PC — URL → Get Contents of URL (GET) → Set Clipboard (assign to Back Tap or Action Button)."
+                  <TextBlock Text="2. Copy from PC — URL → Get Contents of URL (GET) → Set Clipboard (set once — keeps working across updates &amp; IP changes)."
                              FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                   <TextBlock x:Name="ClipEndpointPreview" Text="" FontSize="11" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                   <WrapPanel>
@@ -448,11 +448,20 @@
                     <TextBlock Text="Keep latest PC copy ready (skips concealed password manager entries)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                   </StackPanel>
                 </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="ClipRequireTokenBox" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}"/>
+                  <StackPanel>
+                    <TextBlock Text="Require pairing token (?t=) in Shortcut URLs" FontWeight="Medium"/>
+                    <TextBlock Text="Keep Off for a permanent URL that never resets; turn On for extra auth on shared Wi-Fi" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </DockPanel>
                 <Grid Margin="0,0,0,10">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="12"/>
-                    <ColumnDefinition Width="120"/>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="180"/>
                   </Grid.ColumnDefinitions>
                   <StackPanel Grid.Column="0">
                     <TextBlock Text="mDNS Hostname (.local)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
@@ -461,6 +470,10 @@
                   <StackPanel Grid.Column="2">
                     <TextBlock Text="Port" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
                     <TextBox x:Name="ClipPortBox" Style="{StaticResource CleanTextBox}" MaxLength="5"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="4">
+                    <TextBlock Text="Pairing Token / Custom PIN" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="ClipTokenBox" Style="{StaticResource CleanTextBox}" MaxLength="64"/>
                   </StackPanel>
                 </Grid>
                 <TextBlock Text="Send to PC iCloud Shortcut URL (Optional)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4"/>

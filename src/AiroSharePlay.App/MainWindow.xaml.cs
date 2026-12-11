@@ -163,8 +163,10 @@ public partial class MainWindow : Window
             ClipAutoCopyBox.IsChecked = s.ClipboardAutoCopy;
             ClipAutoOpenLinksBox.IsChecked = s.ClipboardAutoOpenLinks;
             ClipAutoCaptureBox.IsChecked = s.ClipboardAutoCapturePc;
+            ClipRequireTokenBox.IsChecked = s.ClipboardRequireToken;
             ClipMdnsBox.Text = s.ClipboardMdnsHost;
             ClipPortBox.Text = s.ClipboardPort.ToString();
+            ClipTokenBox.Text = s.ClipboardToken;
             ClipSendUrlBox.Text = s.SendToPcShortcutUrl;
             ClipCopyUrlBox.Text = s.CopyFromPcShortcutUrl;
 
@@ -424,12 +426,13 @@ public partial class MainWindow : Window
                 : $"Could not listen on port {s.ClipboardPort} (check if another app uses this port)";
 
         var ips = MdnsResponder.GetLanIpv4Addresses();
+        var authMode = s.ClipboardRequireToken ? "Token Required" : "Direct LAN URL";
         ClipLanFallbackText.Text = ips.Count > 0
-            ? $"LAN IP fallback: {string.Join(", ", ips.Take(2).Select(ip => $"http://{ip}:{port}"))} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}"
-            : $"Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}";
+            ? $"LAN IP fallback: {string.Join(", ", ips.Take(2).Select(ip => $"http://{ip}:{port}"))} · {authMode} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}"
+            : $"{authMode} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}";
 
-        var endpoint = $"http://{mdns}:{port}/clip?t={Uri.EscapeDataString(s.ClipboardToken)}";
-        var portalUrl = $"http://{mdns}:{port}/?t={Uri.EscapeDataString(s.ClipboardToken)}";
+        var endpoint = ClipboardServer.FormatClipUrl(s, port);
+        var portalUrl = ClipboardServer.FormatPortalUrl(s, port);
         ClipEndpointPreview.Text = $"Shortcut URL: {endpoint}";
 
         EmptyClipHistoryCard.Visibility = _app.ClipboardItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -508,22 +511,25 @@ public partial class MainWindow : Window
     {
         var s = _app.Settings;
         int port = _app.ClipboardServer.IsRunning ? _app.ClipboardServer.Port : s.ClipboardPort;
-        var url = $"http://{s.ClipboardMdnsHost}.local:{port}/clip?t={Uri.EscapeDataString(s.ClipboardToken)}";
+        var url = ClipboardServer.FormatClipUrl(s, port);
         if (PcClipboard.TryWriteText(url))
-            ShowClipFeedback("Copied Shortcut URL (mDNS) to clipboard.");
+            ShowClipFeedback($"Copied permanent Shortcut URL: {url}");
     }
 
     void OpenClipPortal_Click(object sender, RoutedEventArgs e)
     {
         int port = _app.ClipboardServer.IsRunning ? _app.ClipboardServer.Port : _app.Settings.ClipboardPort;
-        var localUrl = $"http://127.0.0.1:{port}/?t={Uri.EscapeDataString(_app.Settings.ClipboardToken)}";
+        var localUrl = ClipboardServer.FormatPortalUrl(_app.Settings, port, "127.0.0.1");
         Process.Start(new ProcessStartInfo(localUrl) { UseShellExecute = true });
     }
 
     void ResetClipToken_Click(object sender, RoutedEventArgs e)
     {
         _app.RegenerateClipboardToken();
-        ShowClipFeedback("Generated new token — update your iOS Shortcuts or re-scan QR.");
+        RefreshSettingsUi();
+        ShowClipFeedback(_app.Settings.ClipboardRequireToken
+            ? "Rotated pairing token — update Shortcuts or re-scan QR."
+            : "Token rotated (Note: Require pairing token is currently Off, so your .local/clip URL stays unchanged).");
     }
 
     void ClearClipHistory_Click(object sender, RoutedEventArgs e)
@@ -600,8 +606,10 @@ public partial class MainWindow : Window
             s.ClipboardAutoCopy = ClipAutoCopyBox.IsChecked == true;
             s.ClipboardAutoOpenLinks = ClipAutoOpenLinksBox.IsChecked == true;
             s.ClipboardAutoCapturePc = ClipAutoCaptureBox.IsChecked == true;
+            s.ClipboardRequireToken = ClipRequireTokenBox.IsChecked == true;
             s.ClipboardMdnsHost = ClipMdnsBox.Text;
             if (int.TryParse(ClipPortBox.Text.Trim(), out int clipPort)) s.ClipboardPort = clipPort;
+            s.ClipboardToken = ClipTokenBox.Text;
             s.SendToPcShortcutUrl = ClipSendUrlBox.Text;
             s.CopyFromPcShortcutUrl = ClipCopyUrlBox.Text;
             SettingsStore.Save(s);

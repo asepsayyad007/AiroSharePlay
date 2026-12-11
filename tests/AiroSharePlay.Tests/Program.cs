@@ -274,11 +274,13 @@ try
     };
     SettingsStore.Normalize(cs);
     Check(cs.ClipboardEnabled && cs.ClipboardAutoCopy && cs.ClipboardAutoOpenLinks && cs.ClipboardAutoCapturePc &&
-          cs.ClipboardPort == 47890 && cs.ClipboardToken.Length == 16 &&
+          !cs.ClipboardRequireToken &&
+          cs.ClipboardPort == 47890 && cs.ClipboardToken == SettingsStore.GetDefaultDeterministicToken() &&
           cs.ClipboardMdnsHost == "asep-studio-pc-airo" &&
+          ClipboardServer.FormatClipUrl(cs) == "http://asep-studio-pc-airo.local:47890/clip" &&
           cs.SendToPcShortcutUrl == "https://www.icloud.com/shortcuts/send123" &&
           cs.CopyFromPcShortcutUrl == "",
-        "SettingsStore clipboard & iCloud Shortcut URL normalization");
+        "SettingsStore deterministic token, tokenless default URL & iCloud Shortcut URL normalization");
 
     var hist = new ClipboardHistoryStore(Path.Combine(clipTmp, "history.json"), Path.Combine(clipTmp, "cache"));
     var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
@@ -290,7 +292,7 @@ try
     Check(snap.Count == 5 && snap[0].Kind == "Link" && !File.Exists(evictedPath),
         "ClipboardHistoryStore keeps last 5 items, classifies links & prunes evicted cache blobs");
 
-    var qr = QrCodeGenerator.Encode($"http://{cs.ClipboardMdnsHost}.local:47890/?t={cs.ClipboardToken}");
+    var qr = QrCodeGenerator.Encode(ClipboardServer.FormatPortalUrl(cs));
     int qn = qr.GetLength(0);
     Check(qn >= 29 && qn == qr.GetLength(1) && qr[0, 0] && !qr[1, 1] && qr[3, 3],
         "QrCodeGenerator produces square ISO QR matrix with finder patterns");
@@ -320,14 +322,31 @@ try
     using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
     var baseUri = $"http://127.0.0.1:{srv.Port}";
 
-    var unauth = await http.GetAsync($"{baseUri}/clip");
-    Check(unauth.StatusCode == HttpStatusCode.Unauthorized, "ClipboardServer rejects unauthenticated /clip request");
-
-    using (var emptyReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUri}/clip?t={cs.ClipboardToken}"))
+    // Default permanent mode allows /clip without ?t=
+    using (var emptyReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUri}/clip"))
     {
         var emptyRes = await http.SendAsync(emptyReq);
-        Check(emptyRes.StatusCode == HttpStatusCode.NoContent, "ClipboardServer GET /clip returns 204 when PC clipboard empty");
+        Check(emptyRes.StatusCode == HttpStatusCode.NoContent, "ClipboardServer GET /clip works tokenless by default (204 when empty)");
     }
+
+    // Form-urlencoded payload sent by iOS Shortcuts Request Body = Form
+    var postForm = await http.PostAsync($"{baseUri}/clip",
+        new StringContent("content=Machindra+%0D%0A%2B919325586806", Encoding.UTF8, "application/x-www-form-urlencoded"));
+    Check(postForm.StatusCode == HttpStatusCode.OK && received?.Kind == "Text" &&
+          received.Text.Replace("\r\n", "\n") == "Machindra \n+919325586806",
+        "ClipboardServer decodes iOS Shortcuts Form URL-encoded text (content=..., +, %0D%0A, %2B) verbatim");
+
+    var postRtf = await http.PostAsync($"{baseUri}/clip",
+        new StringContent(@"{\rtf1\ansi\deff0 {\fonttbl{\f0 Arial;}}\f0\fs24 Hello\par +91 93255}", Encoding.UTF8, "text/rtf"));
+    Check(postRtf.StatusCode == HttpStatusCode.OK && received?.Kind == "RichText" &&
+          received.Text.Contains("Hello") && received.Text.Contains("+91 93255") && !received.Text.Contains(@"\rtf1"),
+        "ClipboardServer extracts clean plain text from RTF clipboard payloads");
+
+    // Token enforcement mode rejects missing ?t= and accepts matching token
+    cs.ClipboardRequireToken = true;
+    srv.UpdateMetadata(cs);
+    var unauth = await http.GetAsync($"{baseUri}/clip");
+    Check(unauth.StatusCode == HttpStatusCode.Unauthorized, "ClipboardServer enforces token (401) when RequireToken is enabled");
 
     var postText = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
         new StringContent("https://github.com/asepsayyad007/AiroSharePlay", Encoding.UTF8, "text/plain"));
@@ -341,6 +360,21 @@ try
         var postPng = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}", binContent);
         Check(postPng.StatusCode == HttpStatusCode.OK && received?.Kind == "Image" && received.ContentType == "image/png",
             "ClipboardServer POST /clip sniffs binary PNG image from Send to PC");
+    }
+
+    // Raw HTTP/1.1 Transfer-Encoding: chunked upload
+    using (var tcp = new TcpClient())
+    {
+        await tcp.ConnectAsync("127.0.0.1", srv.Port);
+        await using var ns = tcp.GetStream();
+        var chunkReq = $"POST /clip?t={cs.ClipboardToken} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nC\r\nChunkedHello\r\n0\r\n\r\n";
+        await ns.WriteAsync(Encoding.ASCII.GetBytes(chunkReq));
+        await ns.FlushAsync();
+        var respBuf = new byte[1024];
+        int rn = await ns.ReadAsync(respBuf);
+        var respStr = Encoding.ASCII.GetString(respBuf, 0, rn);
+        Check(respStr.Contains("200 OK") && received?.Text == "ChunkedHello",
+            "ClipboardServer decodes HTTP Transfer-Encoding: chunked uploads");
     }
 
     outgoing = new ClipboardOutgoingPayload(Encoding.UTF8.GetBytes("From Windows PC"), "text/plain; charset=utf-8");

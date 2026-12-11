@@ -27,6 +27,7 @@ public sealed record ClipboardServerStatus(
     bool Running,
     int Port,
     string MdnsHost,
+    bool RequireToken,
     string Token,
     string DeviceName,
     string SendShortcutUrl,
@@ -46,6 +47,7 @@ public sealed class ClipboardServer : IDisposable
     CancellationTokenSource? _cts;
 
     string _token = "";
+    bool _requireToken;
     string _mdnsHost = "airoshareplay";
     string _deviceName = "AiroSharePlay";
     string _sendShortcutUrl = "";
@@ -60,6 +62,26 @@ public sealed class ClipboardServer : IDisposable
     public int Port { get; private set; }
     public bool IsRunning => _listener is not null;
 
+    public static string FormatClipUrl(AppSettings s, int? portOverride = null)
+    {
+        var host = SettingsStore.SanitizeMdnsLabel(s.ClipboardMdnsHost);
+        var port = portOverride is > 0 ? portOverride.Value : s.ClipboardPort;
+        return s.ClipboardRequireToken
+            ? $"http://{host}.local:{port}/clip?t={Uri.EscapeDataString(s.ClipboardToken)}"
+            : $"http://{host}.local:{port}/clip";
+    }
+
+    public static string FormatPortalUrl(AppSettings s, int? portOverride = null, string? hostOverride = null)
+    {
+        var host = !string.IsNullOrWhiteSpace(hostOverride)
+            ? hostOverride
+            : $"{SettingsStore.SanitizeMdnsLabel(s.ClipboardMdnsHost)}.local";
+        var port = portOverride is > 0 ? portOverride.Value : s.ClipboardPort;
+        return s.ClipboardRequireToken
+            ? $"http://{host}:{port}/?t={Uri.EscapeDataString(s.ClipboardToken)}"
+            : $"http://{host}:{port}/";
+    }
+
     public string BuildMdnsBaseUrl()
     {
         lock (_gate)
@@ -69,25 +91,30 @@ public sealed class ClipboardServer : IDisposable
     public string BuildClipEndpointUrl()
     {
         lock (_gate)
-            return $"http://{_mdnsHost}.local:{Port}/clip?t={Uri.EscapeDataString(_token)}";
+            return _requireToken
+                ? $"http://{_mdnsHost}.local:{Port}/clip?t={Uri.EscapeDataString(_token)}"
+                : $"http://{_mdnsHost}.local:{Port}/clip";
     }
 
     public string BuildPortalUrl()
     {
         lock (_gate)
-            return $"http://{_mdnsHost}.local:{Port}/?t={Uri.EscapeDataString(_token)}";
+            return _requireToken
+                ? $"http://{_mdnsHost}.local:{Port}/?t={Uri.EscapeDataString(_token)}"
+                : $"http://{_mdnsHost}.local:{Port}/";
     }
 
     public ClipboardServerStatus Status()
     {
         lock (_gate)
-            return new ClipboardServerStatus(IsRunning, Port, _mdnsHost, _token, _deviceName, _sendShortcutUrl, _copyShortcutUrl);
+            return new ClipboardServerStatus(IsRunning, Port, _mdnsHost, _requireToken, _token, _deviceName, _sendShortcutUrl, _copyShortcutUrl);
     }
 
     public void UpdateMetadata(AppSettings settings)
     {
         lock (_gate)
         {
+            _requireToken = settings.ClipboardRequireToken;
             _token = settings.ClipboardToken;
             _mdnsHost = SettingsStore.SanitizeMdnsLabel(settings.ClipboardMdnsHost);
             _deviceName = string.IsNullOrWhiteSpace(settings.DeviceName) ? Environment.MachineName : settings.DeviceName.Trim();
@@ -310,9 +337,15 @@ public sealed class ClipboardServer : IDisposable
 
     bool VerifyToken(string? candidate)
     {
-        if (string.IsNullOrEmpty(candidate)) return false;
+        bool require;
         string expected;
-        lock (_gate) expected = _token;
+        lock (_gate)
+        {
+            require = _requireToken;
+            expected = _token;
+        }
+        if (!require) return true;
+        if (string.IsNullOrEmpty(candidate)) return false;
         var a = Encoding.UTF8.GetBytes(expected);
         var b = Encoding.UTF8.GetBytes(candidate.Trim());
         return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
@@ -383,6 +416,9 @@ public sealed class ClipboardServer : IDisposable
             await stream.FlushAsync(token);
         }
 
+        if (headers.TryGetValue("transfer-encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase))
+            return await ReadChunkedBodyAsync(stream, leftover, token);
+
         if (contentLength <= 0)
             return leftover;
 
@@ -399,6 +435,61 @@ public sealed class ClipboardServer : IDisposable
         return copied == target ? result : result[..copied];
     }
 
+    static async Task<byte[]?> ReadChunkedBodyAsync(NetworkStream stream, byte[] leftover, CancellationToken token)
+    {
+        var raw = new MemoryStream();
+        if (leftover.Length > 0) raw.Write(leftover);
+        var output = new MemoryStream();
+        var buf = new byte[8192];
+        int cursor = 0;
+
+        while (output.Length <= MaxPayloadBytes)
+        {
+            var data = raw.GetBuffer();
+            int len = (int)raw.Length;
+            int lineEnd = FindCrlf(data, cursor, len);
+            while (lineEnd < 0)
+            {
+                int n = await stream.ReadAsync(buf, token);
+                if (n <= 0) return output.ToArray();
+                raw.Seek(0, SeekOrigin.End);
+                raw.Write(buf, 0, n);
+                data = raw.GetBuffer();
+                len = (int)raw.Length;
+                lineEnd = FindCrlf(data, cursor, len);
+            }
+
+            var sizeLine = Encoding.ASCII.GetString(data, cursor, lineEnd - cursor).Split(';')[0].Trim();
+            if (!int.TryParse(sizeLine, System.Globalization.NumberStyles.HexNumber, null, out int chunkSize) || chunkSize < 0)
+                break;
+            cursor = lineEnd + 2;
+            if (chunkSize == 0) break;
+            if (output.Length + chunkSize > MaxPayloadBytes) return null;
+
+            while (len - cursor < chunkSize + 2)
+            {
+                int n = await stream.ReadAsync(buf, token);
+                if (n <= 0) break;
+                raw.Seek(0, SeekOrigin.End);
+                raw.Write(buf, 0, n);
+                data = raw.GetBuffer();
+                len = (int)raw.Length;
+            }
+            int avail = Math.Min(chunkSize, Math.Max(0, len - cursor));
+            if (avail > 0) output.Write(data, cursor, avail);
+            cursor += avail;
+            if (cursor + 2 <= len && data[cursor] == '\r' && data[cursor + 1] == '\n') cursor += 2;
+        }
+        return output.ToArray();
+
+        static int FindCrlf(byte[] b, int start, int limit)
+        {
+            for (int i = start; i <= limit - 2; i++)
+                if (b[i] == '\r' && b[i + 1] == '\n') return i;
+            return -1;
+        }
+    }
+
     public static ClipboardIncomingPayload? ParseIncomingBody(Dictionary<string, string> headers, byte[] rawBody)
     {
         if (rawBody.Length == 0) return null;
@@ -413,6 +504,16 @@ public sealed class ClipboardServer : IDisposable
                 return BuildPayloadFromBytes(part.Value.Data, part.Value.ContentType, part.Value.FileName ?? xFile);
         }
 
+        if (mime.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+        {
+            var formText = ExtractFormText(Encoding.UTF8.GetString(rawBody));
+            if (!string.IsNullOrWhiteSpace(formText))
+            {
+                var (kind, norm) = ClipboardHistoryStore.ClassifyText(formText);
+                return new ClipboardIncomingPayload(kind, "text/plain; charset=utf-8", norm, Encoding.UTF8.GetBytes(norm), null);
+            }
+        }
+
         if (mime.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -425,7 +526,7 @@ public sealed class ClipboardServer : IDisposable
                     if (!string.IsNullOrWhiteSpace(b64))
                         return BuildPayloadFromBytes(Convert.FromBase64String(b64), jMime, fileName);
 
-                    var textVal = (string?)obj["text"] ?? (string?)obj["url"];
+                    var textVal = (string?)obj["text"] ?? (string?)obj["url"] ?? (string?)obj["content"];
                     if (!string.IsNullOrWhiteSpace(textVal))
                     {
                         var (kind, norm) = ClipboardHistoryStore.ClassifyText(textVal);
@@ -439,6 +540,42 @@ public sealed class ClipboardServer : IDisposable
         return BuildPayloadFromBytes(rawBody, mime, xFile);
     }
 
+    public static string ExtractFormText(string rawForm)
+    {
+        if (string.IsNullOrEmpty(rawForm)) return "";
+        if (!rawForm.Contains('=', StringComparison.Ordinal))
+            return WebUtility.UrlDecode(rawForm);
+
+        var pairs = rawForm.Split('&', StringSplitOptions.RemoveEmptyEntries);
+        var parsed = new List<(string Key, string Value)>();
+        foreach (var pair in pairs)
+        {
+            int eq = pair.IndexOf('=');
+            if (eq < 0)
+            {
+                parsed.Add(("", WebUtility.UrlDecode(pair)));
+            }
+            else
+            {
+                var k = WebUtility.UrlDecode(pair[..eq]).Trim();
+                var v = WebUtility.UrlDecode(pair[(eq + 1)..]);
+                parsed.Add((k, v));
+            }
+        }
+
+        string[] preferredKeys = ["content", "text", "clipboard", "url", "data", "value", "body", "message"];
+        foreach (var pref in preferredKeys)
+        {
+            var hit = parsed.FirstOrDefault(p => p.Key.Equals(pref, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(p.Value));
+            if (!string.IsNullOrEmpty(hit.Value)) return hit.Value;
+        }
+
+        if (parsed.Count == 1)
+            return !string.IsNullOrEmpty(parsed[0].Value) ? parsed[0].Value : parsed[0].Key;
+
+        return string.Join(Environment.NewLine, parsed.Select(p => string.IsNullOrEmpty(p.Key) ? p.Value : p.Value).Where(v => !string.IsNullOrEmpty(v)));
+    }
+
     static ClipboardIncomingPayload? BuildPayloadFromBytes(byte[] data, string? contentType, string? fileName)
     {
         if (data.Length == 0) return null;
@@ -450,10 +587,81 @@ public sealed class ClipboardServer : IDisposable
             return new ClipboardIncomingPayload(kind, mime, finalName, data, finalName);
         }
 
-        var text = Encoding.UTF8.GetString(data).Trim('\0');
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var (textKind, normalized) = ClipboardHistoryStore.ClassifyText(text, kind == "RichText");
-        return new ClipboardIncomingPayload(textKind, mime, normalized, data, fileName);
+        var rawText = Encoding.UTF8.GetString(data).Trim('\0');
+        if (string.IsNullOrWhiteSpace(rawText)) return null;
+        if (kind == "RichText")
+        {
+            var plain = RtfToPlainText(rawText);
+            var (rtfKind, normalized) = ClipboardHistoryStore.ClassifyText(string.IsNullOrWhiteSpace(plain) ? rawText : plain, hasRtf: true);
+            return new ClipboardIncomingPayload(rtfKind, mime, normalized, data, fileName);
+        }
+
+        var (textKind, normalizedText) = ClipboardHistoryStore.ClassifyText(rawText, false);
+        return new ClipboardIncomingPayload(textKind, mime, normalizedText, data, fileName);
+    }
+
+    public static string RtfToPlainText(string rtf)
+    {
+        if (string.IsNullOrWhiteSpace(rtf) || !rtf.TrimStart().StartsWith("{\\rtf", StringComparison.OrdinalIgnoreCase))
+            return rtf ?? "";
+        var sb = new StringBuilder();
+        var skipGroups = new Stack<bool>();
+        bool currentSkip = false;
+        int i = 0;
+        while (i < rtf.Length)
+        {
+            char c = rtf[i];
+            if (c == '{')
+            {
+                skipGroups.Push(currentSkip);
+                i++;
+                if (i < rtf.Length && rtf[i] == '\\')
+                {
+                    if (rtf.AsSpan(i).StartsWith("\\fonttbl") || rtf.AsSpan(i).StartsWith("\\colortbl") ||
+                        rtf.AsSpan(i).StartsWith("\\stylesheet") || rtf.AsSpan(i).StartsWith("\\info") ||
+                        rtf.AsSpan(i).StartsWith("\\*") || rtf.AsSpan(i).StartsWith("\\pict"))
+                        currentSkip = true;
+                }
+                continue;
+            }
+            if (c == '}')
+            {
+                currentSkip = skipGroups.Count > 0 && skipGroups.Pop();
+                i++;
+                continue;
+            }
+            if (currentSkip) { i++; continue; }
+            if (c == '\r' || c == '\n') { i++; continue; }
+            if (c == '\\')
+            {
+                i++;
+                if (i >= rtf.Length) break;
+                char next = rtf[i];
+                if (next is '\\' or '{' or '}') { sb.Append(next); i++; continue; }
+                if (next == '\'')
+                {
+                    if (i + 2 < rtf.Length && int.TryParse(rtf.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out int code))
+                        sb.Append((char)code);
+                    i += Math.Min(3, rtf.Length - i);
+                    continue;
+                }
+                int wordStart = i;
+                while (i < rtf.Length && char.IsLetter(rtf[i])) i++;
+                var word = rtf[wordStart..i];
+                if (i < rtf.Length && (rtf[i] == '-' || char.IsDigit(rtf[i])))
+                {
+                    if (rtf[i] == '-') i++;
+                    while (i < rtf.Length && char.IsDigit(rtf[i])) i++;
+                }
+                if (i < rtf.Length && rtf[i] == ' ') i++;
+                if (word is "par" or "line") sb.AppendLine();
+                else if (word == "tab") sb.Append('\t');
+                continue;
+            }
+            sb.Append(c);
+            i++;
+        }
+        return sb.ToString().Trim();
     }
 
     static (byte[] Data, string? ContentType, string? FileName)? TryExtractMultipart(string contentTypeHeader, byte[] body)
@@ -561,8 +769,9 @@ public sealed class ClipboardServer : IDisposable
     string BuildCompanionHtml()
     {
         var st = Status();
-        var clipUrl = $"http://{st.MdnsHost}.local:{st.Port}/clip?t={Uri.EscapeDataString(st.Token)}";
-        var tokJs = JsonSerializer.Serialize(st.Token);
+        var qSuffix = st.RequireToken ? $"?t={Uri.EscapeDataString(st.Token)}" : "";
+        var clipUrl = $"http://{st.MdnsHost}.local:{st.Port}/clip{qSuffix}";
+        var tokJs = JsonSerializer.Serialize(st.RequireToken ? st.Token : "");
         var hostUrlJs = JsonSerializer.Serialize(clipUrl);
         var sendScHtml = string.IsNullOrEmpty(st.SendShortcutUrl)
             ? ""
@@ -623,7 +832,7 @@ public sealed class ClipboardServer : IDisposable
       {{{copyScHtml}}}
     </div>
     <ol>
-      <li><b>Send to PC</b>: <i>Get Clipboard</i> → <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File = Clipboard</b>) → <i>Show Notification</i>.</li>
+      <li><b>Send to PC</b>: <i>Get Clipboard</i> → <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File = Clipboard</b> or <b>Form</b>) → <i>Show Notification</i>.</li>
       <li><b>Copy from PC</b>: <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>GET</b>) → <i>Set Clipboard</i>.</li>
     </ol>
   </div>
@@ -636,6 +845,7 @@ public sealed class ClipboardServer : IDisposable
 <script>
 const TOK = {{{tokJs}}};
 const EP = {{{hostUrlJs}}};
+const Q = TOK ? '?t='+encodeURIComponent(TOK) : '';
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const msg = s => document.getElementById('status').textContent = s;
 async function copyEndpoint(){
@@ -645,17 +855,17 @@ async function copyEndpoint(){
 async function sendText(){
   const v = document.getElementById('txt').value;
   if(!v.trim()) return msg('Enter text or a link first.');
-  const r = await fetch('/clip?t='+encodeURIComponent(TOK), {method:'POST', headers:{'Content-Type':'text/plain; charset=utf-8'}, body:v});
+  const r = await fetch('/clip'+Q, {method:'POST', headers:{'Content-Type':'text/plain; charset=utf-8'}, body:v});
   msg(await r.text()); loadHist();
 }
 async function sendFile(f){
   if(!f) return;
   const fd = new FormData(); fd.append('file', f, f.name);
-  const r = await fetch('/clip?t='+encodeURIComponent(TOK), {method:'POST', body:fd});
+  const r = await fetch('/clip'+Q, {method:'POST', body:fd});
   msg(await r.text()); loadHist();
 }
 async function copyFromPc(){
-  const r = await fetch('/clip?t='+encodeURIComponent(TOK));
+  const r = await fetch('/clip'+Q);
   if(r.status === 204) return msg('PC clipboard is empty.');
   const ct = r.headers.get('content-type') || '';
   if(ct.startsWith('text/')){
@@ -671,13 +881,13 @@ async function copyFromPc(){
   }
 }
 async function loadHist(){
-  const r = await fetch('/api/state?t='+encodeURIComponent(TOK));
+  const r = await fetch('/api/state'+Q);
   const d = await r.json();
   const box = document.getElementById('hist');
   if(!d.history.length){ box.innerHTML = '<p>No clipboard items yet.</p>'; return; }
   box.innerHTML = d.history.map(it => {
     const t = esc(it.title);
-    const val = it.isLink ? `<a href="${esc(it.text)}" target="_blank" rel="noopener">${t}</a>` : (it.isImage || it.isFile ? `<a href="/api/item/${encodeURIComponent(it.id)}?t=${encodeURIComponent(TOK)}" target="_blank">${t}</a>` : t);
+    const val = it.isLink ? `<a href="${esc(it.text)}" target="_blank" rel="noopener">${t}</a>` : (it.isImage || it.isFile ? `<a href="/api/item/${encodeURIComponent(it.id)}${Q}" target="_blank">${t}</a>` : t);
     return `<div class="item"><div class="meta">${esc(it.source)} · ${esc(it.kind)} · ${esc(it.time)} · ${esc(it.size)}</div><div>${val}</div></div>`;
   }).join('');
 }
