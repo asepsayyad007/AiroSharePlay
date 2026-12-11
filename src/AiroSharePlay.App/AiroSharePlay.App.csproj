@@ -18,5 +18,8 @@
     <ProjectReference Include="..\AiroSharePlay.Core\AiroSharePlay.Core.csproj" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <Resource Include="Assets\airoshareplay.ico" />
+    <Resource Include="Assets\airoshareplay.png" />
+    <Resource Include="Assets\airoshareplay.svg" />
   </ItemGroup>
 </Project>

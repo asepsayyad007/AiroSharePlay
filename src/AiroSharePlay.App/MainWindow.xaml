@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctrl="clr-namespace:AiroSharePlay.App.Controls"
-        Title="AiroSharePlay" Width="820" Height="660" MinWidth="700" MinHeight="560"
+        Title="AiroSharePlay" Icon="Assets/airoshareplay.ico" Width="820" Height="660" MinWidth="700" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource AppBg}"
         Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
         AllowDrop="True" PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop"
@@ -21,10 +21,8 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="4,0,4,20">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Accent}" Margin="0,0,10,0">
-              <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FFFFFFFF"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <Image Source="Assets/airoshareplay.png" Width="32" Height="32" Margin="0,0,10,0"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="AiroSharePlay" FontSize="15" FontWeight="Bold"/>
               <TextBlock x:Name="SubBrandText" Text="AirDrop + AirPlay" FontSize="11" Foreground="{DynamicResource TextMuted}"/>

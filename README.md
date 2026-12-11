@@ -1,4 +1,8 @@
-# AiroSharePlay
+<p align="center">
+  <img src="src/AiroSharePlay.App/Assets/airoshareplay.svg" width="96" height="96" alt="AiroSharePlay logo">
+</p>
+
+<h1 align="center">AiroSharePlay</h1>
 
 A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF application — **no external NekoDrop installation required**.
 

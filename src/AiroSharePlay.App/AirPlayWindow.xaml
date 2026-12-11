@@ -1,7 +1,7 @@
 <Window x:Class="AiroSharePlay.App.AirPlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AirPlay" Width="440" Height="780" MinWidth="320" MinHeight="240"
+        Title="AirPlay" Icon="Assets/airoshareplay.ico" Width="440" Height="780" MinWidth="320" MinHeight="240"
         WindowStartupLocation="CenterScreen" Background="#FF000000" Foreground="#FFFFFFFF"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
   <Grid x:Name="RootHost" Background="#FF000000">

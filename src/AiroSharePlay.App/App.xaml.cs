@@ -410,7 +410,14 @@ public partial class App : Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Dispatcher.Invoke(QuitCleanly));
 
-        var trayIcon = (!string.IsNullOrEmpty(Environment.ProcessPath) && File.Exists(Environment.ProcessPath)
+        System.Drawing.Icon? trayIcon = null;
+        try
+        {
+            if (GetResourceStream(new Uri("pack://application:,,,/Assets/airoshareplay.ico"))?.Stream is { } iconStream)
+                trayIcon = new System.Drawing.Icon(iconStream);
+        }
+        catch { }
+        trayIcon ??= (!string.IsNullOrEmpty(Environment.ProcessPath) && File.Exists(Environment.ProcessPath)
             ? System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath)
             : null) ?? System.Drawing.SystemIcons.Application;
 

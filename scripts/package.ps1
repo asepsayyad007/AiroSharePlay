@@ -133,6 +133,7 @@ function Build-StubExe {
 }
 
 $appIcon = Join-Path $root 'src\AiroSharePlay.App\Assets\airoshareplay.ico'
+$appPng = Join-Path $root 'src\AiroSharePlay.App\Assets\airoshareplay.png'
 
 # 1) Build Portable single executable
 $portWork = Join-Path $releaseRoot '_port_work'
@@ -543,18 +544,35 @@ internal sealed class SetupForm : Form
         Font = new Font("Segoe UI", 9.5f);
         try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
+        var logoBox = new PictureBox
+        {
+            Location = new Point(24, 20),
+            Size = new Size(44, 44),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.Transparent
+        };
+        try
+        {
+            using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("airoshareplay.png"))
+            {
+                if (res != null) logoBox.Image = Image.FromStream(res);
+            }
+            if (logoBox.Image == null && Icon != null) logoBox.Image = Icon.ToBitmap();
+        }
+        catch { }
+
         var title = new Label
         {
             Text = startUninstall ? "Uninstall AiroSharePlay" : "Install AiroSharePlay v" + SetupApp.AppVersion,
             Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-            Location = new Point(24, 20),
+            Location = new Point(78, 19),
             AutoSize = true
         };
         var sub = new Label
         {
             Text = "Native AirDrop & low-latency AirPlay receiver for Windows",
             ForeColor = Color.FromArgb(165, 170, 185),
-            Location = new Point(24, 52),
+            Location = new Point(78, 49),
             AutoSize = true
         };
 
@@ -630,7 +648,7 @@ internal sealed class SetupForm : Form
         _uninstBtn.Click += async delegate { await RunWorkAsync(true); };
         _closeBtn.Click += delegate { Close(); };
 
-        Controls.AddRange(new Control[] { title, sub, dirLbl, _dirBox, browseBtn, _deskChk, _fwChk, _launchChk, _bar, _statusLbl, _uninstBtn, _actionBtn, _closeBtn });
+        Controls.AddRange(new Control[] { logoBox, title, sub, dirLbl, _dirBox, browseBtn, _deskChk, _fwChk, _launchChk, _bar, _statusLbl, _uninstBtn, _actionBtn, _closeBtn });
     }
 
     private async Task RunWorkAsync(bool uninstall)
@@ -679,7 +697,7 @@ internal sealed class SetupForm : Form
     }
 }
 '@.Replace('__VER__', $verNum)
-Build-StubExe -OutExe $setupExe -WorkDir $setupWork -SourceCode $setupCs -Resources @("$zipPath|payload.zip") -IconPath $appIcon -RequireAdmin
+Build-StubExe -OutExe $setupExe -WorkDir $setupWork -SourceCode $setupCs -Resources @("$zipPath|payload.zip", "$appPng|airoshareplay.png") -IconPath $appIcon -RequireAdmin
 Remove-Item -LiteralPath $setupWork -Recurse -Force
 
 # Write combined SHA256SUMS.txt for all release artifacts
