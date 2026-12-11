@@ -165,7 +165,6 @@ public partial class AirPlayWindow : Window
                 "--disable-background-timer-throttling",
                 "--disable-renderer-backgrounding",
                 "--disable-backgrounding-occluded-windows",
-                "--disable-features=CalculateNativeWinOcclusion",
             };
             var existingArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
             var missing = requiredFlags.Where(f => !existingArgs.Contains(f.Split('=')[0], StringComparison.OrdinalIgnoreCase)).ToArray();

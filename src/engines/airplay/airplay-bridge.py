@@ -106,6 +106,8 @@ class AirPlayWorker:
                 emit("airplay_resize", width=w, height=h)
         elif t == "fullscreen":
             emit("airplay_fullscreen", mode=str(msg.get("mode") or "toggle"))
+        elif t == "diag":
+            log(f"airplay viewer: {msg.get('msg', '')}")
 
     def _on_session(self, info: dict) -> None:
         mirroring = bool(info.get("mirroring"))

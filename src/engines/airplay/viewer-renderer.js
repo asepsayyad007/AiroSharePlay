@@ -142,12 +142,44 @@ const wait = document.getElementById('wait');
 const waitTitle = document.getElementById('wait-title');
 const waitSub = document.getElementById('wait-sub');
 const artImg = document.getElementById('art');
-const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+
+// Zero-copy WebGL2 GPU texture presenter (falls back to 2D canvas if needed).
+function createPresenter(cvs) {
+  const gl = cvs.getContext('webgl2', { alpha: false, desynchronized: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (gl) {
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, '#version 300 es\nconst vec2 p[4]=vec2[](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));out vec2 uv;void main(){vec2 v=p[gl_VertexID];uv=vec2((v.x+1.0)*0.5,1.0-(v.y+1.0)*0.5);gl_Position=vec4(v,0,1);}');
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, '#version 300 es\nprecision mediump float;uniform sampler2D t;in vec2 uv;out vec4 o;void main(){o=texture(t,uv);}');
+    gl.compileShader(fs);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return (frame) => {
+      gl.viewport(0, 0, cvs.width, cvs.height);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+  }
+  const ctx2d = cvs.getContext('2d', { alpha: false, desynchronized: true });
+  return (frame) => ctx2d.drawImage(frame, 0, 0);
+}
+
+const presentFrame = createPresenter(canvas);
 
 let dec = null;
 let cfg = null;
 let needKey = true;
 let frameSeq = 0;
+let loggedDraw = false;
+let loggedDecode = false;
 
 function presentNow(f) {
   try {
@@ -156,8 +188,12 @@ function presentNow(f) {
       canvas.height = f.displayHeight;
       postHost({ t: 'resize', w: f.displayWidth, h: f.displayHeight });
     }
-    ctx.drawImage(f, 0, 0);
+    presentFrame(f);
     wait.hidden = true;
+    if (!loggedDraw) {
+      loggedDraw = true;
+      postHost({ t: 'diag', msg: `first frame rendered ${f.displayWidth}x${f.displayHeight}` });
+    }
   } finally {
     try { f.close(); } catch (_) {}
   }
@@ -165,14 +201,29 @@ function presentNow(f) {
 
 function makeDecoder() {
   if (dec) { try { dec.close(); } catch (_) {} }
-  if (typeof VideoDecoder === 'undefined') return;
+  if (typeof VideoDecoder === 'undefined') {
+    postHost({ t: 'diag', msg: 'VideoDecoder missing' });
+    return;
+  }
   dec = new VideoDecoder({
     output: presentNow,
-    error: (e) => { console.warn('[airplay] decoder', e && e.message); dec = null; needKey = true; },
+    error: (e) => {
+      const m = (e && e.message) || String(e);
+      console.warn('[airplay] decoder', m);
+      postHost({ t: 'diag', msg: `decoder error: ${m}` });
+      dec = null;
+      needKey = true;
+    },
   });
-  dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
+  try {
+    dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' });
+  } catch (_) {
+    dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
+  }
   needKey = true;
   frameSeq = 0;
+  loggedDecode = false;
+  loggedDraw = false;
 }
 
 function handleJson(m) {
@@ -194,7 +245,7 @@ function handleJson(m) {
   } else if (m.t === 'config') {
     const raw = Uint8Array.from(atob(m.avcC), (ch) => ch.charCodeAt(0));
     cfg = { codec: m.codec, avcC: raw };
-    try { makeDecoder(); } catch (e) { console.warn('[airplay] configure', e.message); dec = null; }
+    try { makeDecoder(); postHost({ t: 'diag', msg: `configured ${m.codec}` }); } catch (e) { postHost({ t: 'diag', msg: `configure failed: ${e.message}` }); dec = null; }
   } else if (m.t === 'volume') {
     volume(m.db);
   } else if (m.t === 'meta') {
@@ -249,11 +300,14 @@ function connect() {
       const key = buf[1] === 1;
       if (needKey && !key) return;
       needKey = false;
-      // Match TwinDesk low-latency shedding: drop until next key frame if behind.
-      if (dec.decodeQueueSize > 8 && !key) { needKey = true; return; }
+      if (dec.decodeQueueSize > 24 && !key) { needKey = true; return; }
       try {
+        if (!loggedDecode) {
+          loggedDecode = true;
+          postHost({ t: 'diag', msg: `decoding first frame key=${key} len=${buf.length - 2}` });
+        }
         dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: (frameSeq++) * 16667, data: buf.subarray(2) }));
-      } catch (_) { needKey = true; }
+      } catch (e) { postHost({ t: 'diag', msg: `decode throw: ${e.message}` }); needKey = true; }
     } else if (buf[0] === 0x03 && buf.length > 6) {
       const ct = buf[1];
       const spf = (buf[2] << 8) | buf[3];

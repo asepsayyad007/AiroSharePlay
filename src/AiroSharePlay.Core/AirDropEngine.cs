@@ -47,7 +47,8 @@ public sealed class AirDropEngine : IDisposable
         psi.Environment["NEKODROP_SERVICE_ID"] = s.ServiceId;
         psi.Environment["NEKODROP_PRESERVE_TIMESTAMPS"] = s.PreserveTimestamps ? "1" : "0";
         var pydeps = RuntimeLocator.FindPyDeps(script);
-        if (pydeps is not null) psi.Environment["PYTHONPATH"] = pydeps;
+        var pyPaths = new[] { Path.GetDirectoryName(script), pydeps }.Where(p => !string.IsNullOrEmpty(p));
+        psi.Environment["PYTHONPATH"] = string.Join(";", pyPaths);
         if (RuntimeLocator.FindAppleIdentityDir() is { } idDir)
         {
             psi.Environment["NEKODROP_IDENTITY"] = idDir;

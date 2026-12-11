@@ -541,6 +541,7 @@ class Session:
         def mirror_read(c: socket.socket):
             buf = bytearray()
             pos = 0
+            logged_first = False
             c.settimeout(0.5)
             try:
                 while not self.closed and self._mirror_conn is c:
@@ -563,6 +564,9 @@ class Session:
                         head = bytes(memoryview(buf)[pos:pos + 128])
                         payload = bytes(memoryview(buf)[pos + 128:pos + 128 + size])
                         pos += 128 + size
+                        if not logged_first and head[4] == 0:
+                            logged_first = True
+                            self.rx._log(f"[airplay] first video packet ({size} bytes)")
                         self._packet(head, payload, ctr)
                     if pos >= 65536 or pos == avail:
                         del buf[:pos]
