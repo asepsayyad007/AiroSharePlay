@@ -27,7 +27,7 @@ foreach ($eng in @('airplay', 'airdrop', 'scripts')) {
 }
 
 $rtDir = Join-Path $root 'runtime'
-foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio')) {
+foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio', 'tap')) {
     $srcSub = Join-Path $rtDir $sub
     if (Test-Path $srcSub) {
         $dstSub = Join-Path $out $sub

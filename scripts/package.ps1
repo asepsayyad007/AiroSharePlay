@@ -52,7 +52,7 @@ foreach ($eng in @('airplay', 'airdrop', 'scripts')) {
 }
 
 $rtDir = Join-Path $root 'runtime'
-foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio')) {
+foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio', 'tap')) {
     $srcSub = Join-Path $rtDir $sub
     if (Test-Path $srcSub) {
         $dstSub = Join-Path $stageDir $sub
@@ -388,13 +388,14 @@ internal static class SetupApp
 
         if (File.Exists(svcExe))
         {
-            if (progress != null) progress(70, "Installing built-in AirDrop system service...");
-            RunExe(svcExe, "--install-service", 20000);
+            if (progress != null) progress(70, "Installing built-in AirDrop service, driver & TAP adapter...");
+            int svcRc = RunExe(svcExe, "--install-service --app-dir \"" + targetDir + "\"", 60000);
+            if (svcRc != 0) throw new InvalidOperationException("Failed to install AiroSharePlayService / AWDL driver (exit code " + svcRc + ").");
         }
 
         if (addFirewall)
         {
-            if (progress != null) progress(80, "Configuring Windows Firewall for AirPlay & mDNS...");
+            if (progress != null) progress(82, "Configuring Windows Firewall for AirPlay & mDNS...");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
             RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay TCP\" dir=in action=allow protocol=TCP localport=7000-7010 profile=any");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
@@ -476,16 +477,18 @@ internal static class SetupApp
         if (progress != null) progress(100, "AiroSharePlay has been uninstalled.");
     }
 
-    private static void RunExe(string file, string args, int timeoutMs = 8000)
+    private static int RunExe(string file, string args, int timeoutMs = 8000)
     {
         try
         {
             using (var p = Process.Start(new ProcessStartInfo { FileName = file, Arguments = args, UseShellExecute = false, CreateNoWindow = true }))
             {
-                if (p != null) p.WaitForExit(timeoutMs);
+                if (p == null) return 1;
+                p.WaitForExit(timeoutMs);
+                return p.ExitCode;
             }
         }
-        catch { }
+        catch { return 1; }
     }
 
     private static void RunNetsh(string args)

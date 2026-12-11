@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AiroSharePlay.Core\AiroSharePlay.Core.csproj" />
+    <ProjectReference Include="..\..\src\AiroSharePlay.Service\AiroSharePlay.Service.csproj" />
   </ItemGroup>
 </Project>

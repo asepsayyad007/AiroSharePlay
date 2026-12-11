@@ -23,6 +23,10 @@ if (-not (Test-Path (Join-Path $root 'dist\engines\airdrop\engine.py'))) {
 if (-not (Test-Path (Join-Path $root 'dist\engines\scripts\airdrop-beacon.ps1'))) {
     throw "Missing staged dist\engines\scripts\airdrop-beacon.ps1"
 }
+if (Test-Path (Join-Path $root 'dist\pydeps\cryptography')) {
+    & $py -I -X utf8 -c "import sys; sys.path.insert(0, r'$(Join-Path $root 'dist\pydeps')'); sys.path.insert(0, r'$(Join-Path $root 'dist\engines\airdrop')'); import engine; print('PASS: AirDrop engine import')"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 
 & $py -X utf8 -c @"
 import socket, sys, time, urllib.request

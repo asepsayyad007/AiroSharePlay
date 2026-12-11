@@ -32,13 +32,21 @@ if (args.Contains("--dump-radio-launches"))
 
 if (args.Contains("--install-service"))
 {
-    Environment.ExitCode = ServiceInstaller.InstallAndStart();
+    try
+    {
+        Environment.ExitCode = ServiceSetup.InstallAndStart(args);
+    }
+    catch (Exception e)
+    {
+        Console.Error.WriteLine(e.Message);
+        Environment.ExitCode = 1;
+    }
     return;
 }
 
 if (args.Contains("--uninstall-service"))
 {
-    Environment.ExitCode = ServiceInstaller.StopAndDelete();
+    Environment.ExitCode = ServiceSetup.Uninstall(args);
     return;
 }
 
@@ -96,44 +104,6 @@ if (!System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem)
 }
 
 Win32ServiceHost.Run("AiroSharePlayService");
-
-internal static class ServiceInstaller
-{
-    public const string ServiceName = "AiroSharePlayService";
-    public const string DisplayName = "AiroSharePlay AirDrop Service";
-
-    public static int InstallAndStart()
-    {
-        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AiroSharePlayService.exe");
-        RunSc("stop NekoDropService");
-        RunSc("config NekoDropService start= demand");
-        RunSc($"stop {ServiceName}");
-        RunSc($"delete {ServiceName}");
-        Thread.Sleep(400);
-        int rc = RunSc($"create {ServiceName} binPath= \"\\\"{exe}\\\"\" start= auto DisplayName= \"{DisplayName}\"");
-        if (rc != 0) return rc;
-        RunSc($"description {ServiceName} \"Manages Wi-Fi radio, AWDL adapter, and AirDrop service pipe for AiroSharePlay.\"");
-        return RunSc($"start {ServiceName}");
-    }
-
-    public static int StopAndDelete()
-    {
-        RunSc($"stop {ServiceName}");
-        Thread.Sleep(500);
-        return RunSc($"delete {ServiceName}");
-    }
-
-    static int RunSc(string args)
-    {
-        using var p = Process.Start(new ProcessStartInfo("sc.exe", args)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        });
-        p?.WaitForExit(10000);
-        return p?.ExitCode ?? 1;
-    }
-}
 
 internal static class Win32ServiceHost
 {

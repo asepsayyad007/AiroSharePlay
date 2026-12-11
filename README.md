@@ -26,9 +26,9 @@ A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)
 Download from the [GitHub Releases](https://github.com/asepsayyad007/AiroSharePlay/releases) page:
 
 - **Installer (`AiroSharePlay-Setup-v<version>-win-x64.exe`) — Recommended:**
-  Installs to `C:\Program Files\AiroSharePlay`, registers & starts the built-in `AiroSharePlayService`, configures Windows Firewall rules (TCP `7000-7010`, UDP `7000-7010, 5353`), adds Start Menu & Desktop shortcuts, and registers clean uninstallation under Windows Installed Apps.
+  Installs to `C:\Program Files\AiroSharePlay`, registers & starts built-in `AiroSharePlayService`, trusts & installs the `winawdl_regproxy.inf` driver package, provisions a dedicated `tap0901` adapter for Concurrent Wi-Fi, configures Windows Firewall rules (AirDrop & AirPlay + bundled Python), adds Start Menu & Desktop shortcuts, and registers clean uninstallation under Windows Installed Apps.
 - **Portable (`AiroSharePlay-Portable-v<version>-win-x64.exe`):**
-  Single self-extracting executable—double-click to run immediately without installing. AirPlay works out of the box; click **Enable AirDrop Service** in the banner if you want native AWDL AirDrop.
+  Single self-extracting executable—double-click to run immediately without installing. AirPlay works out of the box; click **Enable AirDrop Service** (or **Repair AirDrop Service**) once to install the built-in system service into `%ProgramData%\AiroSharePlay\Service`, register the AWDL driver & TAP adapter, and configure Windows Firewall rules.
 - **Portable Archive (`AiroSharePlay-v<version>-win-x64.zip`):**
   Unzipped application directory with `SHA256SUMS.txt` verification hashes.
 

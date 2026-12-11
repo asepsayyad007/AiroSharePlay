@@ -34,9 +34,12 @@ public partial class App : Application
 
     public bool ServiceConnected { get; private set; }
     public bool RadioOn { get; private set; }
+    public string RadioState { get; private set; } = "";
+    public string RadioDetail { get; private set; } = "";
     public int Channel { get; private set; }
     public bool BeaconUnavailable { get; private set; }
     public int ContactsOnlyCount { get; private set; }
+    public bool ServiceNeedsRepair => CheckServiceNeedsRepair();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -136,21 +139,78 @@ public partial class App : Application
         Service.Connected += ok => Dispatcher.BeginInvoke(() =>
         {
             ServiceConnected = ok;
-            if (!ok) RadioOn = false;
+            if (!ok)
+            {
+                RadioOn = false;
+                RadioState = "";
+                RadioDetail = "";
+            }
             _mainWindow?.RefreshStatus();
         });
         Service.State += o => Dispatcher.BeginInvoke(() =>
         {
             var radio = (string?)o["radio"] ?? "";
+            var detail = (string?)o["detail"] ?? "";
+            if (radio == "error" && (RadioState != "error" || RadioDetail != detail) && !string.IsNullOrWhiteSpace(detail))
+                AppLogger.Write("service", $"Radio error: {detail}");
             if (radio == "on" && _lastRadio != "on" && _lastRadio != "" && Settings.AirDropEnabled)
                 _ = RestartAirDropAsync();
             _lastRadio = radio;
+            RadioState = radio;
+            RadioDetail = detail;
             RadioOn = radio == "on";
             Channel = (int?)o["channel"] ?? 0;
             if (RadioOn && Settings.AirDropEnabled && !AirDrop.Running)
                 _ = RestartAirDropAsync();
             _mainWindow?.RefreshStatus();
         });
+    }
+
+    public async Task<bool> InstallOrRepairServiceAsync()
+    {
+        var svcExe = RuntimeLocator.FindServiceExe();
+        if (svcExe is null) return false;
+        var appDir = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
+        var exitCode = await Task.Run(() =>
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                svcExe, $"--install-service --app-dir \"{appDir}\"")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            });
+            p?.WaitForExit(60000);
+            return p?.ExitCode ?? 1;
+        });
+        Service.RequestStatus();
+        if (exitCode == 0 && Settings.AirDropEnabled)
+            Service.Wake(retry: true);
+        return exitCode == 0;
+    }
+
+    static bool CheckServiceNeedsRepair()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Services\AiroSharePlayService");
+            if (key?.GetValue("ImagePath") is not string raw || string.IsNullOrWhiteSpace(raw))
+                return false;
+            var path = raw.Trim().Trim('"');
+            if (!File.Exists(path) || path.Contains("portable-", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            using var rootStore = new System.Security.Cryptography.X509Certificates.X509Store(
+                System.Security.Cryptography.X509Certificates.StoreName.Root,
+                System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine);
+            rootStore.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+            bool hasCert = rootStore.Certificates.Any(c =>
+                string.Equals(c.Subject, "CN=nekodrop driver (signed on this PC)", StringComparison.OrdinalIgnoreCase));
+            if (!hasCert) return true;
+        }
+        catch { }
+        return false;
     }
 
     void WireAirDrop()

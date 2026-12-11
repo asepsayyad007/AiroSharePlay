@@ -43,13 +43,18 @@ public partial class MainWindow : Window
         Radar.SetScanning(_app.Settings.AirDropEnabled && IsVisible);
         Radar.SetCaption(_app.RadioOn
             ? "Scanning nearby Apple devices..."
-            : _app.ServiceConnected
-                ? "Waking AirDrop radio..."
-                : "AirDrop service offline — AirPlay ready");
+            : _app.RadioState == "error"
+                ? "AirDrop radio error — click Repair Service below"
+                : _app.ServiceNeedsRepair && _app.ServiceConnected
+                    ? "AirDrop driver & service repair needed"
+                    : _app.ServiceConnected
+                        ? "Waking AirDrop radio..."
+                        : "AirDrop service offline — AirPlay ready");
         QuickAutoAcceptBtn.Content = _app.Settings.AirDropAutoAccept ? "Auto-Accept: On" : "Ask First";
 
         string adState = !_app.Settings.AirDropEnabled ? "AirDrop Off"
             : _app.RadioOn ? $"AirDrop Ready (Ch {_app.Channel})"
+            : _app.RadioState == "error" ? "AirDrop Error"
             : _app.ServiceConnected ? "AirDrop Standby"
             : "AirDrop Service Offline";
 
@@ -65,8 +70,24 @@ public partial class MainWindow : Window
         if (_app.Settings.AirDropEnabled && !_app.ServiceConnected && RuntimeLocator.FindServiceExe() is not null)
         {
             BeaconHintTitle.Text = "AirDrop system service is not enabled";
-            BeaconHintBody.Text = "Click Enable AirDrop Service once (Administrator UAC) to install and start the built-in AWDL radio service.";
+            BeaconHintBody.Text = "Click Enable AirDrop Service once (Administrator UAC) to install the built-in service, register-proxy driver, TAP adapter, and firewall rules.";
+            InstallServiceBtn.Content = "Enable AirDrop Service";
             InstallServiceBtn.Visibility = Visibility.Visible;
+            RetryWakeBtn.Visibility = Visibility.Collapsed;
+            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
+            BeaconHintBanner.Visibility = Visibility.Visible;
+        }
+        else if (_app.Settings.AirDropEnabled && (_app.RadioState == "error" || (_app.ServiceConnected && _app.ServiceNeedsRepair)) && RuntimeLocator.FindServiceExe() is not null)
+        {
+            BeaconHintTitle.Text = _app.RadioState == "error"
+                ? "AirDrop radio failed to start"
+                : "AirDrop service or driver setup is incomplete";
+            BeaconHintBody.Text = !string.IsNullOrWhiteSpace(_app.RadioDetail)
+                ? $"{_app.RadioDetail} Click Repair AirDrop Service (UAC) to install the bundled driver certificate, TAP adapter, and firewall rules."
+                : "Click Repair AirDrop Service (UAC) to update the system service, driver certificate, TAP adapter, and firewall rules.";
+            InstallServiceBtn.Content = "Repair AirDrop Service";
+            InstallServiceBtn.Visibility = Visibility.Visible;
+            RetryWakeBtn.Visibility = _app.ServiceConnected ? Visibility.Visible : Visibility.Collapsed;
             BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Visible;
         }
@@ -75,6 +96,7 @@ public partial class MainWindow : Window
             BeaconHintTitle.Text = "Windows Bluetooth is turned off";
             BeaconHintBody.Text = "Turn on Bluetooth on this PC so iPhones on \"Everyone\" appear automatically (without Bluetooth, open the Share Sheet on your phone).";
             InstallServiceBtn.Visibility = Visibility.Collapsed;
+            RetryWakeBtn.Visibility = Visibility.Collapsed;
             BluetoothSettingsBtn.Visibility = Visibility.Visible;
             BeaconHintBanner.Visibility = Visibility.Visible;
         }
@@ -83,12 +105,14 @@ public partial class MainWindow : Window
             BeaconHintTitle.Text = $"{_app.ContactsOnlyCount} device(s) set to Contacts Only";
             BeaconHintBody.Text = "Switch AirDrop on your iPhone/Mac to \"Everyone for 10 Minutes\" so this PC can see it.";
             InstallServiceBtn.Visibility = Visibility.Collapsed;
+            RetryWakeBtn.Visibility = Visibility.Collapsed;
             BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Visible;
         }
         else
         {
             InstallServiceBtn.Visibility = Visibility.Collapsed;
+            RetryWakeBtn.Visibility = Visibility.Collapsed;
             BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Collapsed;
         }
@@ -241,29 +265,21 @@ public partial class MainWindow : Window
     void OpenBluetoothSettings_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
 
+    void RetryWake_Click(object sender, RoutedEventArgs e) => _app.Service.Wake(retry: true);
+
     async void InstallService_Click(object sender, RoutedEventArgs e)
     {
-        var svcExe = RuntimeLocator.FindServiceExe();
-        if (svcExe is null) return;
         InstallServiceBtn.IsEnabled = false;
+        RetryWakeBtn.IsEnabled = false;
         try
         {
-            await Task.Run(() =>
-            {
-                using var p = Process.Start(new ProcessStartInfo(svcExe, "--install-service")
-                {
-                    UseShellExecute = true,
-                    Verb = "runas",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                });
-                p?.WaitForExit(30000);
-            });
-            _app.Service.RequestStatus();
+            await _app.InstallOrRepairServiceAsync();
         }
         catch (Exception) { }
         finally
         {
             InstallServiceBtn.IsEnabled = true;
+            RetryWakeBtn.IsEnabled = true;
             RefreshStatus();
         }
     }

@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using AiroSharePlay.Core;
+using NekoDrop.Service;
 
 int failures = 0;
 void Check(bool ok, string name)
@@ -119,6 +121,49 @@ s.close()
     Check(opened.name == "UnitTest iPhone" && opened.mirroring, "AirPlayEngine SessionOpened");
     var ended = await endTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Check(ended, "AirPlayEngine SessionEnded on TEARDOWN");
+}
+
+static string? FindSiblingDir(string name)
+{
+    var cur = new DirectoryInfo(AppContext.BaseDirectory);
+    for (int i = 0; i < 8 && cur is not null; i++, cur = cur.Parent)
+    {
+        var distDir = Path.Combine(cur.FullName, "dist", name);
+        if (Directory.Exists(distDir)) return distDir;
+        var rtDir = Path.Combine(cur.FullName, "runtime", name);
+        if (Directory.Exists(rtDir)) return rtDir;
+    }
+    return null;
+}
+Check(ServiceSetup.ExtractOption(["--install-service", "--app-dir", @"C:\Program Files\AiroSharePlay\"], "--app-dir") == @"C:\Program Files\AiroSharePlay",
+    "ServiceSetup.ExtractOption parses and normalizes --app-dir");
+Check(!ServiceSetup.VerifySignedFileThumbprint(Path.Combine(Path.GetTempPath(), "nonexistent-file.cat"), "0000"),
+    "ServiceSetup.VerifySignedFileThumbprint safely rejects missing file");
+
+var driverDir = FindSiblingDir("driver");
+if (driverDir is not null)
+{
+    var cerPath = Path.Combine(driverDir, "nekodrop-signing.cer");
+    var catPath = Path.Combine(driverDir, "winawdl_regproxy.cat");
+    var dllPath = Path.Combine(driverDir, "winawdl_regproxy.dll");
+    var infPath = Path.Combine(driverDir, "winawdl_regproxy.inf");
+    Check(File.Exists(cerPath) && File.Exists(catPath) && File.Exists(dllPath) && File.Exists(infPath),
+        "Bundled winawdl_regproxy driver files present");
+    using var cer = new X509Certificate2(cerPath);
+    Check(!cer.HasPrivateKey, "Bundled nekodrop-signing.cer has public key only");
+    Check(ServiceSetup.VerifySignedFileThumbprint(catPath, cer.Thumbprint) &&
+          ServiceSetup.VerifySignedFileThumbprint(dllPath, cer.Thumbprint),
+        "Bundled winawdl_regproxy.cat & .dll match nekodrop-signing.cer thumbprint");
+}
+
+var tapDir = FindSiblingDir("tap");
+if (tapDir is not null)
+{
+    Check(File.Exists(Path.Combine(tapDir, "tapinstall.exe")) &&
+          File.Exists(Path.Combine(tapDir, "OemVista.inf")) &&
+          File.Exists(Path.Combine(tapDir, "tap0901.cat")) &&
+          File.Exists(Path.Combine(tapDir, "tap0901.sys")),
+        "Bundled TAP-Windows runtime files present");
 }
 
 Console.WriteLine(failures == 0 ? "ALL_CORE_TESTS_PASSED" : $"{failures} TEST(S) FAILED");

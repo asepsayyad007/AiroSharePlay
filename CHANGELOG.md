@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.22
+### Fixes & Self-Contained AirDrop Provisioning
+- **Zero External NekoDrop Dependency (True Standalone Driver & Cert Setup):** Fixed `0x00000109` (`CERT_E_UNTRUSTEDROOT`) failure when running without NekoDrop installed. `AiroSharePlayService.exe --install-service` now verifies `winawdl_regproxy.cat` & `winawdl_regproxy.dll` against `nekodrop-signing.cer`, trusts the public signing certificate into `LocalMachine\Root` & `TrustedPublisher`, and adds `winawdl_regproxy.inf` to the Windows Driver Store (`pnputil /add-driver`) with clean rollback on uninstall.
+- **Bundled TAP-Windows NDIS6 (`tap0901`) Runtime:** Included Microsoft WHCP-signed `tap0901` + `tapinstall.exe` (~600 KB) inside `runtime\tap\` so Concurrent Wi-Fi beside AirDrop automatically provisions a dedicated DHCP virtual adapter (`nekodrop`) without NekoDrop or OpenVPN installed.
+- **Portable Service Staging & File Lock Fix:** Portable `--install-service` now stages `AiroSharePlayService` + `awdl`/`driver`/`radio`/`tap` into ACL-hardened `%ProgramData%\AiroSharePlay\Service`, preventing `LocalSystem` file locks inside `%LOCALAPPDATA%\AiroSharePlay\portable-*` across Portable updates.
+- **Complete AirDrop + AirPlay Firewall Provisioning:** Configures Windows Firewall Allow rules for AirDrop (`TCP 8771-8779, 18771-18779, 28771-28779`, `UDP 5353` over `fe80::/64`), AirPlay (`TCP 7000-7010`, `UDP 7000-7010, 5353`), and bundled `python.exe` (clearing conflicting Block rules).
+- **Actionable Radio Error & Repair Banner + Proxy Bypass:** Surfaced radio/driver errors cleanly in the main UI with 1-click **Repair AirDrop Service** and **Retry** controls, and added `--proxy-bypass-list=<-loopback>;localhost;127.0.0.1` to `AirPlayWindow` plus **About** showcase (`AiroSync` & `AiroSpeedMonitor`).
+
 ## v1.0.21
 ### Highlights
 - **Zero External NekoDrop Dependency:** Bundled `AiroSharePlayService.exe`, the AirDrop Python engine (`engines\airdrop\`), Bluetooth LE wake beacon (`engines\scripts\airdrop-beacon.ps1`), Python 3.12 runtime, crypto dependencies, and AWDL/Wi-Fi radio drivers directly into AiroSharePlay.

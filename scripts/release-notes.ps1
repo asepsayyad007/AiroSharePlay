@@ -31,8 +31,8 @@ __SECTION__
 ## Downloads
 | Package | Recommended For | Notes |
 |---|---|---|
-| `AiroSharePlay-Setup-__TAG__-win-x64.exe` | Most users (Full Install) | Installs to `C:\Program Files\AiroSharePlay`, registers built-in `AiroSharePlayService`, adds Windows Firewall rules (`TCP 7000-7010`, `UDP 7000-7010,5353`), creates Start Menu & Desktop shortcuts, and registers clean uninstallation. |
-| `AiroSharePlay-Portable-__TAG__-win-x64.exe` | Zero-install portable run | Single self-extracting executable; AirPlay works immediately and AirDrop can be enabled with 1 click (**Enable AirDrop Service**). |
+| `AiroSharePlay-Setup-__TAG__-win-x64.exe` | Most users (Full Install) | Installs to `C:\Program Files\AiroSharePlay`, registers built-in `AiroSharePlayService`, trusts & adds `winawdl_regproxy.inf` driver, provisions `tap0901` Concurrent Wi-Fi adapter, configures Windows Firewall rules (AirDrop & AirPlay), creates Start Menu & Desktop shortcuts, and registers clean uninstallation. |
+| `AiroSharePlay-Portable-__TAG__-win-x64.exe` | Zero-install portable run | Single self-extracting executable; AirPlay works immediately and AirDrop (service, driver cert, TAP adapter & firewall rules) can be enabled with 1 click (**Enable AirDrop Service**). |
 | `AiroSharePlay-__TAG__-win-x64.zip` | Manual extraction | Standard ZIP archive of the staged release folder. |
 
 ## SHA-256 Checksums
