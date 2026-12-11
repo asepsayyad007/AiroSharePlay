@@ -20,10 +20,17 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout (SHA-256)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$env:GITHUB_WORKSPACE"
+          git remote add origin "https://x-access-token:${env:GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.ref }}"
+          git fetch --tags origin
+          git checkout FETCH_HEAD
 
       - name: Resolve Release Tag
         id: meta
@@ -84,6 +91,7 @@ jobs:
             gh release upload $tag $zip $sums --clobber
           } else {
             gh release create $tag $zip $sums `
+              --target "${{ github.sha }}" `
               --title "AiroSharePlay $tag" `
               --generate-notes
           }
