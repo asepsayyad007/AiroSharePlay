@@ -701,7 +701,7 @@ class Session:
 
 class AirPlayReceiver:
     def __init__(self, *, name: str, data_dir: str, primary_ip: str = "", display: dict | None = None, port: int = 7000, port_range: list[int] | None = None, allow_music: bool = True, log=None):
-        clean_name = re.sub(r"\.local$", "", str(name or socket.gethostname()), flags=re.I)[:60] or "nekodrop"
+        clean_name = re.sub(r"\.local$", "", str(name or socket.gethostname()), flags=re.I)[:60] or "AiroSharePlay"
         self.name = clean_name
         self.data_dir = data_dir
         self.primary_ip = primary_ip
@@ -793,7 +793,7 @@ class AirPlayReceiver:
         self.server = srv
         self.error = ""
         if advertise:
-            host = f"nekodrop-ap-{self.identity['id'].replace(':', '')[-6:].lower()}"
+            host = f"airoshareplay-ap-{self.identity['id'].replace(':', '')[-6:].lower()}"
             self.adv = Advertiser(
                 name=self.name,
                 host=host,

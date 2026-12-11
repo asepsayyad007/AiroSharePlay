@@ -1,6 +1,6 @@
 """Pure-Python AES-128 (ECB, CTR, CBC-decrypt) using precomputed 32-bit T-tables.
 
-Runs without any C extension DLLs inside NekoDrop's AppContainer sandbox.
+Runs without external C extension DLLs inside AiroSharePlay.
 """
 import struct
 

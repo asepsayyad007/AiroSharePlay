@@ -23,7 +23,7 @@ $sums = if (Test-Path $sumPath) { (Get-Content -LiteralPath $sumPath -Raw).Trim(
 $notes = @'
 # AiroSharePlay __TAG__
 
-Unified **native Apple AirDrop (AWDL)** and **low-latency AirPlay Screen Mirroring & Audio** desktop app for Windows 10/11 (x64) — **self-contained, no external NekoDrop installation required**.
+Unified **native Apple AirDrop (AWDL)** and **low-latency AirPlay Screen Mirroring & Audio** desktop app for Windows 10/11 (x64) — **completely self-contained with zero external dependencies**.
 
 ## What's New in __TAG__
 __SECTION__

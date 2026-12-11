@@ -208,7 +208,7 @@ public partial class App : Application
                 System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine);
             rootStore.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
             bool hasCert = rootStore.Certificates.Any(c =>
-                string.Equals(c.Subject, "CN=nekodrop driver (signed on this PC)", StringComparison.OrdinalIgnoreCase));
+                string.Equals(c.Thumbprint, "F8FD86F6543F39FE1036D667C9EE3AD3491F2403", StringComparison.OrdinalIgnoreCase));
             if (!hasCert) return true;
         }
         catch { }

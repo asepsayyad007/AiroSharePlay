@@ -1,9 +1,9 @@
-"""Built-in NekoDrop AirPlay receiver worker (adapted from TwinDesk).
+"""Built-in AiroSharePlay AirPlay receiver worker (adapted from TwinDesk).
 
-Speaks JSON lines on stdin/stdout to NekoDrop's AirPlayEngine, advertises
+Speaks JSON lines on stdin/stdout to AiroSharePlay's AirPlayEngine, advertises
 _airplay._tcp and _raop._tcp, receives AirPlay Screen Mirroring (H.264 +
 AAC-ELD) and Music (ALAC), and serves the local WebSocket viewer hosted inside
-NekoDrop's native AirPlayWindow.
+AiroSharePlay's native AirPlayWindow.
 """
 import argparse
 import base64
@@ -43,7 +43,7 @@ class AirPlayWorker:
         auto_open: bool = True,
     ):
         self.address = address
-        self.name = name or "nekodrop"
+        self.name = name or "AiroSharePlay"
         self.data_dir = data_dir or os.path.dirname(os.path.abspath(__file__))
         self.port = int(port or 7000)
         self.viewer_port = int(viewer_port or 47871)
@@ -180,7 +180,7 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--address", default="")
     p.add_argument("--prefix", type=int, default=24)
-    p.add_argument("--name", default="nekodrop")
+    p.add_argument("--name", default="AiroSharePlay")
     p.add_argument("--folder", default="")
     p.add_argument("--data", default="")
     p.add_argument("--port", type=int, default=7000)

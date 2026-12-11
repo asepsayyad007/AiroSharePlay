@@ -4,12 +4,12 @@
 
 <h1 align="center">AiroSharePlay</h1>
 
-A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF application — **no external NekoDrop installation required**.
+A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)** file sharing and a **standalone AirPlay Screen Mirroring & Audio receiver** inside a single `.NET 8` WPF application — **100% self-contained with zero external dependencies**.
 
 ## Features
 
 - **Nearby Drop (Built-in Native AirDrop)**
-  - Bundled `AiroSharePlayService`, AirDrop Python engine (`engines\airdrop\`), Bluetooth LE wake beacon (`engines\scripts\airdrop-beacon.ps1`), and AWDL/Wi-Fi runtime — no separate NekoDrop setup needed.
+  - Bundled `AiroSharePlayService`, native AirDrop Python engine (`engines\airdrop\`), Bluetooth LE wake beacon (`engines\scripts\airdrop-beacon.ps1`), and AWDL/Wi-Fi runtime built directly into the app.
   - Animated **Radar Scanner** view (concentric guide rings, breathing center halo, staggered circular sonar ripples, and orbiting device nodes) plus **List** view.
   - Drag-and-drop files onto any device node, `Ctrl+V` clipboard file staging, inline Accept/Decline offers, live progress tracking, and Quick Auto-Accept toggle.
   - Clear status banners for **Enable AirDrop Service** (1-click UAC install when running Portable), Bluetooth off warnings, and Contacts Only hints.
@@ -35,7 +35,7 @@ Download from the [GitHub Releases](https://github.com/asepsayyad007/AiroSharePl
 ## Requirements
 
 - Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into modern Windows 10/11).
-- Self-contained: AirPlay, AirDrop engine (`engines\airdrop\`), BLE wake beacon, `AiroSharePlayService.exe`, and runtime assets are bundled directly into AiroSharePlay — **no external NekoDrop installation required**.
+- Completely self-contained: AirPlay, AirDrop engine (`engines\airdrop\`), BLE wake beacon, `AiroSharePlayService.exe`, TAP adapter driver, and runtime assets are all bundled directly inside AiroSharePlay.
 
 ## Build, Test & Package Locally
 

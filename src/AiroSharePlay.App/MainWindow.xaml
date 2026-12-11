@@ -443,7 +443,7 @@
             <Border Style="{StaticResource Card}">
               <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="GPL-3.0" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
-                <TextBlock Text="Open-source components adapted from TwinDesk, UxPlay, NekoDrop, winawdl, and OpenDrop."
+                <TextBlock Text="Built for fast local wireless sharing on Windows · Released under GPL-3.0."
                            FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
               </DockPanel>
             </Border>
