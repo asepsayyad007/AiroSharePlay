@@ -9,6 +9,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <NoWarn>CA1416</NoWarn>
+    <ApplicationIcon>Assets\airoshareplay.ico</ApplicationIcon>
+    <Product>AiroSharePlay</Product>
+    <Company>AiroSharePlay</Company>
+    <Description>AirDrop and AirPlay for Windows</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AiroSharePlay.Core\AiroSharePlay.Core.csproj" />

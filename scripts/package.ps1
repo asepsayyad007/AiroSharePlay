@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = '',
     [switch]$SelfContained
 )
@@ -51,6 +51,7 @@ function Build-StubExe {
         [string]$WorkDir,
         [string]$SourceCode,
         [string[]]$Resources,
+        [string]$IconPath = '',
         [switch]$RequireAdmin
     )
     $fxDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
@@ -67,9 +68,13 @@ function Build-StubExe {
     $cscArgs.Add('/optimize+')
     $cscArgs.Add("/out:$OutExe")
     $cscArgs.Add('/r:System.dll')
+    $cscArgs.Add('/r:System.Drawing.dll')
     $cscArgs.Add('/r:System.IO.Compression.dll')
     $cscArgs.Add('/r:System.IO.Compression.FileSystem.dll')
     $cscArgs.Add('/r:System.Windows.Forms.dll')
+    if (-not [string]::IsNullOrWhiteSpace($IconPath) -and (Test-Path $IconPath)) {
+        $cscArgs.Add("/win32icon:$IconPath")
+    }
 
     if ($RequireAdmin) {
         $manifestPath = Join-Path $WorkDir 'app.manifest'
@@ -103,6 +108,8 @@ function Build-StubExe {
     }
 }
 
+$appIcon = Join-Path $root 'src\AiroSharePlay.App\Assets\airoshareplay.ico'
+
 # 1) Build Portable single executable
 $portWork = Join-Path $releaseRoot '_port_work'
 if (Test-Path $portWork) { Remove-Item -LiteralPath $portWork -Recurse -Force }
@@ -113,9 +120,17 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 
-internal static class PortableStub
+[assembly: AssemblyTitle("AiroSharePlay Portable")]
+[assembly: AssemblyDescription("AirDrop and AirPlay receiver for Windows (Portable)")]
+[assembly: AssemblyCompany("AiroSharePlay")]
+[assembly: AssemblyProduct("AiroSharePlay")]
+[assembly: AssemblyVersion("__VER__.0")]
+[assembly: AssemblyFileVersion("__VER__.0")]
+
+internal static class PortableLauncher
 {
     [STAThread]
     private static int Main(string[] args)
@@ -124,10 +139,9 @@ internal static class PortableStub
         {
             var asm = Assembly.GetExecutingAssembly();
             var selfTicks = File.GetLastWriteTimeUtc(asm.Location).Ticks;
-            var resName = "payload.zip";
-            using (var stream = asm.GetManifestResourceStream(resName))
+            using (var stream = asm.GetManifestResourceStream("payload.zip"))
             {
-                if (stream == null) throw new InvalidOperationException("Missing embedded payload.zip");
+                if (stream == null) throw new InvalidOperationException("Application package payload is missing.");
                 var dest = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "AiroSharePlay",
@@ -139,6 +153,11 @@ internal static class PortableStub
 
                 if (!File.Exists(exePath) || currentStamp != expectedStamp)
                 {
+                    foreach (var running in Process.GetProcessesByName("AiroSharePlay"))
+                    {
+                        try { running.Kill(); running.WaitForExit(3000); } catch { }
+                    }
+                    Thread.Sleep(200);
                     if (Directory.Exists(dest))
                     {
                         try { Directory.Delete(dest, true); } catch { }
@@ -146,10 +165,11 @@ internal static class PortableStub
                     Directory.CreateDirectory(dest);
                     using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
                     {
+                        var destRoot = Path.GetFullPath(dest) + Path.DirectorySeparatorChar;
                         foreach (var entry in archive.Entries)
                         {
                             var fullTarget = Path.GetFullPath(Path.Combine(dest, entry.FullName));
-                            if (!fullTarget.StartsWith(Path.GetFullPath(dest) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                            if (!fullTarget.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase))
                                 continue;
                             if (string.IsNullOrEmpty(entry.Name))
                             {
@@ -166,15 +186,16 @@ internal static class PortableStub
                 }
 
                 var argLine = string.Join(" ", Array.ConvertAll(args, a => a.IndexOf(' ') >= 0 ? "\"" + a + "\"" : a));
+                var hasArgs = args.Length > 0;
                 var psi = new ProcessStartInfo
                 {
                     FileName = exePath,
                     Arguments = argLine,
                     WorkingDirectory = dest,
-                    UseShellExecute = false
+                    UseShellExecute = !hasArgs
                 };
                 var proc = Process.Start(psi);
-                if (proc != null && args.Length > 0)
+                if (proc != null && hasArgs)
                 {
                     proc.WaitForExit();
                     return proc.ExitCode;
@@ -194,87 +215,420 @@ internal static class PortableStub
         }
     }
 }
-'@.Replace('__TAG__', $tag)
-Build-StubExe -OutExe $portableExe -WorkDir $portWork -SourceCode $portCs -Resources @("$zipPath|payload.zip")
+'@.Replace('__TAG__', $tag).Replace('__VER__', $verNum)
+Build-StubExe -OutExe $portableExe -WorkDir $portWork -SourceCode $portCs -Resources @("$zipPath|payload.zip") -IconPath $appIcon
 Remove-Item -LiteralPath $portWork -Recurse -Force
 
-# 2) Build Setup Installer single executable
+# 2) Build Setup Installer single executable (Pure .NET WinForms Installer — no PowerShell dropper)
 $setupWork = Join-Path $releaseRoot '_setup_work'
 if (Test-Path $setupWork) { Remove-Item -LiteralPath $setupWork -Recurse -Force }
 New-Item -ItemType Directory -Force $setupWork | Out-Null
 $setupCs = @'
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
-internal static class SetupStub
+[assembly: AssemblyTitle("AiroSharePlay Setup")]
+[assembly: AssemblyDescription("Installer for AiroSharePlay (AirDrop & AirPlay for Windows)")]
+[assembly: AssemblyCompany("AiroSharePlay")]
+[assembly: AssemblyProduct("AiroSharePlay")]
+[assembly: AssemblyVersion("__VER__.0")]
+[assembly: AssemblyFileVersion("__VER__.0")]
+
+internal static class SetupApp
 {
+    internal const string AppName = "AiroSharePlay";
+    internal const string AppVersion = "__VER__";
+    internal const string RegPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AiroSharePlay";
+
     [STAThread]
     private static int Main(string[] args)
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "AiroSharePlay-Setup-" + Guid.NewGuid().ToString("N"));
-        try
+        var silent = Array.Exists(args, a => a.Equals("/silent", StringComparison.OrdinalIgnoreCase) || a.Equals("-Silent", StringComparison.OrdinalIgnoreCase) || a.Equals("/S", StringComparison.OrdinalIgnoreCase));
+        var uninstall = Array.Exists(args, a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase) || a.Equals("-Uninstall", StringComparison.OrdinalIgnoreCase));
+        var help = Array.Exists(args, a => a.Equals("/help", StringComparison.OrdinalIgnoreCase) || a.Equals("--help", StringComparison.OrdinalIgnoreCase));
+
+        if (help)
         {
-            Directory.CreateDirectory(tempDir);
-            var asm = Assembly.GetExecutingAssembly();
-            foreach (var name in new[] { "payload.zip", "install.ps1", "uninstall.ps1" })
+            Console.WriteLine(AppName + " Setup " + AppVersion + " (/silent | /uninstall)");
+            return 0;
+        }
+
+        if (silent)
+        {
+            try
             {
-                using (var s = asm.GetManifestResourceStream(name))
+                var defDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), AppName);
+                if (uninstall) DoUninstall(defDir, null);
+                else DoInstall(defDir, true, true, true, null);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex.ToString());
+                return 1;
+            }
+        }
+
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using (var form = new SetupForm(uninstall))
+        {
+            Application.Run(form);
+            return form.ExitCode;
+        }
+    }
+
+    internal static void StopRunningInstances()
+    {
+        foreach (var procName in new[] { "AiroSharePlay", "nekodrop" })
+        {
+            foreach (var p in Process.GetProcessesByName(procName))
+            {
+                try { p.Kill(); p.WaitForExit(3000); } catch { }
+            }
+        }
+        Thread.Sleep(350);
+    }
+
+    internal static void DoInstall(string targetDir, bool desktopShortcut, bool addFirewall, bool launchAfter, Action<int, string> progress)
+    {
+        if (progress != null) progress(10, "Stopping existing AiroSharePlay processes...");
+        StopRunningInstances();
+
+        if (progress != null) progress(25, "Extracting application files...");
+        Directory.CreateDirectory(targetDir);
+        var asm = Assembly.GetExecutingAssembly();
+        using (var stream = asm.GetManifestResourceStream("payload.zip"))
+        {
+            if (stream == null) throw new InvalidOperationException("Embedded installer package is missing.");
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                var destRoot = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
+                int total = Math.Max(1, archive.Entries.Count);
+                int idx = 0;
+                foreach (var entry in archive.Entries)
                 {
-                    if (s == null) throw new InvalidOperationException("Missing embedded resource: " + name);
-                    using (var fs = File.Create(Path.Combine(tempDir, name)))
+                    idx++;
+                    var fullTarget = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+                    if (!fullTarget.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.IsNullOrEmpty(entry.Name))
                     {
-                        s.CopyTo(fs);
+                        Directory.CreateDirectory(fullTarget);
                     }
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(fullTarget));
+                        entry.ExtractToFile(fullTarget, true);
+                    }
+                    if (progress != null && idx % 4 == 0)
+                        progress(25 + (idx * 45) / total, "Extracting " + entry.Name + "...");
                 }
             }
+        }
 
-            var silent = Array.Exists(args, a => a.Equals("/silent", StringComparison.OrdinalIgnoreCase) || a.Equals("-Silent", StringComparison.OrdinalIgnoreCase));
-            var psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.Combine(tempDir, "install.ps1") + "\" -Version __VER__";
-            if (silent) psArgs += " -Silent";
+        var exePath = Path.Combine(targetDir, "AiroSharePlay.exe");
+        var uninstExe = Path.Combine(targetDir, "Uninstall.exe");
+        try
+        {
+            if (!string.Equals(Path.GetFullPath(asm.Location), Path.GetFullPath(uninstExe), StringComparison.OrdinalIgnoreCase))
+                File.Copy(asm.Location, uninstExe, true);
+        }
+        catch { }
 
+        if (addFirewall)
+        {
+            if (progress != null) progress(75, "Configuring Windows Firewall for AirPlay & mDNS...");
+            RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
+            RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay TCP\" dir=in action=allow protocol=TCP localport=7000-7010 profile=any");
+            RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
+            RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay UDP\" dir=in action=allow protocol=UDP localport=7000-7010,5353 profile=any");
+        }
+
+        if (progress != null) progress(88, "Creating shortcuts and uninstall registration...");
+        var startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "AiroSharePlay.lnk");
+        CreateShortcut(startMenu, exePath, targetDir);
+        if (desktopShortcut)
+        {
+            var desk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "AiroSharePlay.lnk");
+            CreateShortcut(desk, exePath, targetDir);
+        }
+
+        using (var key = Registry.LocalMachine.CreateSubKey(RegPath))
+        {
+            if (key != null)
+            {
+                key.SetValue("DisplayName", AppName);
+                key.SetValue("DisplayVersion", AppVersion);
+                key.SetValue("Publisher", "AiroSharePlay");
+                key.SetValue("InstallLocation", targetDir);
+                key.SetValue("DisplayIcon", exePath);
+                key.SetValue("UninstallString", "\"" + uninstExe + "\" /uninstall");
+                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+        }
+
+        if (progress != null) progress(100, "Installation complete.");
+        if (launchAfter && File.Exists(exePath))
+        {
+            Process.Start(new ProcessStartInfo { FileName = exePath, WorkingDirectory = targetDir, UseShellExecute = true });
+        }
+    }
+
+    internal static void DoUninstall(string targetDir, Action<int, string> progress)
+    {
+        if (progress != null) progress(20, "Stopping AiroSharePlay...");
+        StopRunningInstances();
+
+        if (progress != null) progress(45, "Removing firewall rules & shortcuts...");
+        RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
+        RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
+
+        foreach (var lnk in new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "AiroSharePlay.lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "AiroSharePlay.lnk")
+        })
+        {
+            try { if (File.Exists(lnk)) File.Delete(lnk); } catch { }
+        }
+
+        try { Registry.LocalMachine.DeleteSubKeyTree(RegPath, false); } catch { }
+
+        if (progress != null) progress(75, "Removing installed files...");
+        if (Directory.Exists(targetDir))
+        {
+            foreach (var entry in Directory.GetFileSystemEntries(targetDir))
+            {
+                try
+                {
+                    if (Directory.Exists(entry)) Directory.Delete(entry, true);
+                    else if (!string.Equals(Path.GetFullPath(entry), Path.GetFullPath(Assembly.GetExecutingAssembly().Location), StringComparison.OrdinalIgnoreCase))
+                        File.Delete(entry);
+                }
+                catch { }
+            }
+            try { Directory.Delete(targetDir, true); } catch { }
+        }
+        if (progress != null) progress(100, "AiroSharePlay has been uninstalled.");
+    }
+
+    private static void RunNetsh(string args)
+    {
+        try
+        {
             var psi = new ProcessStartInfo
             {
-                FileName = "powershell.exe",
-                Arguments = psArgs,
-                WorkingDirectory = tempDir,
+                FileName = Path.Combine(Environment.SystemDirectory, "netsh.exe"),
+                Arguments = args,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
             using (var p = Process.Start(psi))
             {
-                if (p == null) throw new InvalidOperationException("Failed to start powershell.exe");
-                p.WaitForExit();
-                if (p.ExitCode != 0 && !silent && Environment.UserInteractive)
-                {
-                    MessageBox.Show("AiroSharePlay installer exited with code " + p.ExitCode + ".", "AiroSharePlay Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                return p.ExitCode;
+                if (p != null) p.WaitForExit(5000);
             }
+        }
+        catch { }
+    }
+
+    private static void CreateShortcut(string lnkPath, string targetExe, string workingDir)
+    {
+        object shell = null;
+        object shortcut = null;
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return;
+            shell = Activator.CreateInstance(shellType);
+            shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+            var scType = shortcut.GetType();
+            scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetExe });
+            scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
+            scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "AiroSharePlay - AirDrop and AirPlay for Windows" });
+            scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+        }
+        catch { }
+        finally
+        {
+            if (shortcut != null && Marshal.IsComObject(shortcut)) Marshal.ReleaseComObject(shortcut);
+            if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell);
+        }
+    }
+}
+
+internal sealed class SetupForm : Form
+{
+    public int ExitCode { get; private set; }
+    private readonly TextBox _dirBox;
+    private readonly CheckBox _deskChk;
+    private readonly CheckBox _fwChk;
+    private readonly CheckBox _launchChk;
+    private readonly ProgressBar _bar;
+    private readonly Label _statusLbl;
+    private readonly Button _actionBtn;
+    private readonly Button _uninstBtn;
+    private readonly Button _closeBtn;
+    private bool _finished;
+
+    public SetupForm(bool startUninstall)
+    {
+        Text = "AiroSharePlay Setup v" + SetupApp.AppVersion;
+        ClientSize = new Size(500, 320);
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(24, 24, 30);
+        ForeColor = Color.FromArgb(242, 243, 247);
+        Font = new Font("Segoe UI", 9.5f);
+        try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
+
+        var title = new Label
+        {
+            Text = startUninstall ? "Uninstall AiroSharePlay" : "Install AiroSharePlay v" + SetupApp.AppVersion,
+            Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+            Location = new Point(24, 20),
+            AutoSize = true
+        };
+        var sub = new Label
+        {
+            Text = "Native AirDrop & low-latency AirPlay receiver for Windows",
+            ForeColor = Color.FromArgb(165, 170, 185),
+            Location = new Point(24, 52),
+            AutoSize = true
+        };
+
+        var dirLbl = new Label { Text = "Install folder:", Location = new Point(24, 92), AutoSize = true };
+        var defDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), SetupApp.AppName);
+        _dirBox = new TextBox
+        {
+            Text = defDir,
+            Location = new Point(24, 114),
+            Width = 370,
+            BackColor = Color.FromArgb(38, 38, 48),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        var browseBtn = new Button
+        {
+            Text = "Browse...",
+            Location = new Point(402, 112),
+            Size = new Size(74, 26),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(46, 46, 58),
+            ForeColor = Color.White
+        };
+        browseBtn.Click += delegate
+        {
+            using (var dlg = new FolderBrowserDialog { SelectedPath = _dirBox.Text })
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK) _dirBox.Text = dlg.SelectedPath;
+            }
+        };
+
+        _deskChk = new CheckBox { Text = "Create Desktop shortcut", Checked = true, Location = new Point(24, 152), AutoSize = true };
+        _fwChk = new CheckBox { Text = "Allow AirPlay & mDNS through Windows Firewall (recommended)", Checked = true, Location = new Point(24, 178), AutoSize = true };
+        _launchChk = new CheckBox { Text = "Launch AiroSharePlay after installation", Checked = true, Location = new Point(24, 204), AutoSize = true };
+
+        _bar = new ProgressBar { Location = new Point(24, 236), Size = new Size(452, 16), Visible = false };
+        _statusLbl = new Label { Text = "", ForeColor = Color.FromArgb(170, 195, 255), Location = new Point(24, 256), Size = new Size(452, 20) };
+
+        _actionBtn = new Button
+        {
+            Text = startUninstall ? "Uninstall" : "Install",
+            Location = new Point(296, 278),
+            Size = new Size(92, 30),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(108, 92, 255),
+            ForeColor = Color.White
+        };
+        _uninstBtn = new Button
+        {
+            Text = "Uninstall",
+            Location = new Point(24, 278),
+            Size = new Size(90, 30),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(55, 42, 48),
+            ForeColor = Color.FromArgb(255, 160, 160),
+            Visible = !startUninstall && Directory.Exists(defDir)
+        };
+        _closeBtn = new Button
+        {
+            Text = "Cancel",
+            Location = new Point(396, 278),
+            Size = new Size(80, 30),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(46, 46, 58),
+            ForeColor = Color.White
+        };
+
+        _actionBtn.Click += async delegate
+        {
+            if (_finished) { Close(); return; }
+            await RunWorkAsync(startUninstall);
+        };
+        _uninstBtn.Click += async delegate { await RunWorkAsync(true); };
+        _closeBtn.Click += delegate { Close(); };
+
+        Controls.AddRange(new Control[] { title, sub, dirLbl, _dirBox, browseBtn, _deskChk, _fwChk, _launchChk, _bar, _statusLbl, _uninstBtn, _actionBtn, _closeBtn });
+    }
+
+    private async Task RunWorkAsync(bool uninstall)
+    {
+        _actionBtn.Enabled = false;
+        _uninstBtn.Enabled = false;
+        _closeBtn.Enabled = false;
+        _dirBox.Enabled = false;
+        _bar.Visible = true;
+        _bar.Value = 5;
+
+        var targetDir = _dirBox.Text.Trim();
+        var desk = _deskChk.Checked;
+        var fw = _fwChk.Checked;
+        var launch = _launchChk.Checked;
+
+        try
+        {
+            await Task.Run(delegate
+            {
+                Action<int, string> report = delegate(int pct, string msg)
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        _bar.Value = Math.Max(0, Math.Min(100, pct));
+                        _statusLbl.Text = msg;
+                    }));
+                };
+                if (uninstall) SetupApp.DoUninstall(targetDir, report);
+                else SetupApp.DoInstall(targetDir, desk, fw, launch, report);
+            });
+            _finished = true;
+            _actionBtn.Text = "Finish";
+            _actionBtn.Enabled = true;
+            _closeBtn.Visible = false;
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex.ToString());
-            if (Environment.UserInteractive && !Array.Exists(args, a => a.Equals("/silent", StringComparison.OrdinalIgnoreCase) || a.Equals("-Silent", StringComparison.OrdinalIgnoreCase)))
-            {
-                MessageBox.Show("AiroSharePlay Setup failed:\n" + ex.Message, "AiroSharePlay Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            return 1;
-        }
-        finally
-        {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            ExitCode = 1;
+            _statusLbl.Text = "Failed: " + ex.Message;
+            _statusLbl.ForeColor = Color.FromArgb(255, 110, 110);
+            _actionBtn.Enabled = true;
+            _closeBtn.Enabled = true;
+            MessageBox.Show(this, ex.Message, "AiroSharePlay Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }
 '@.Replace('__VER__', $verNum)
-Build-StubExe -OutExe $setupExe -WorkDir $setupWork -SourceCode $setupCs -Resources @(
-    "$zipPath|payload.zip",
-    "$(Join-Path $root 'installer\install.ps1')|install.ps1",
-    "$(Join-Path $root 'installer\uninstall.ps1')|uninstall.ps1"
-) -RequireAdmin
+Build-StubExe -OutExe $setupExe -WorkDir $setupWork -SourceCode $setupCs -Resources @("$zipPath|payload.zip") -IconPath $appIcon -RequireAdmin
 Remove-Item -LiteralPath $setupWork -Recurse -Force
 
 # Write combined SHA256SUMS.txt for all release artifacts

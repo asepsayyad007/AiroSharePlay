@@ -11,6 +11,7 @@ namespace AiroSharePlay.App;
 public partial class App : Application
 {
     Mutex? _singleInstance;
+    EventWaitHandle? _showSignal;
     Forms.NotifyIcon? _tray;
     ResourceDictionary? _themeDict;
     ResourceDictionary? _stylesDict;
@@ -51,9 +52,30 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\airoshareplay-ui", out bool isFirst);
         if (!isFirst)
         {
+            try
+            {
+                using var sig = EventWaitHandle.OpenExisting(@"Local\airoshareplay-show");
+                sig.Set();
+            }
+            catch { }
             Shutdown();
             return;
         }
+
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\airoshareplay-show");
+        var showThread = new Thread(() =>
+        {
+            while (_showSignal is { } ev)
+            {
+                try
+                {
+                    if (!ev.WaitOne()) continue;
+                    Dispatcher.BeginInvoke(ShowMainWindow);
+                }
+                catch { break; }
+            }
+        }) { IsBackground = true, Name = "AiroSharePlay.ShowSignal" };
+        showThread.Start();
 
         Settings = SettingsStore.Load();
         ApplyTheme();
@@ -372,10 +394,14 @@ public partial class App : Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Dispatcher.Invoke(QuitCleanly));
 
+        var trayIcon = (!string.IsNullOrEmpty(Environment.ProcessPath) && File.Exists(Environment.ProcessPath)
+            ? System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath)
+            : null) ?? System.Drawing.SystemIcons.Application;
+
         _tray = new Forms.NotifyIcon
         {
             Text = "AiroSharePlay",
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = trayIcon,
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -392,6 +418,9 @@ public partial class App : Application
         await AirDrop.StopAsync();
         await Service.QuitAsync();
         Service.Dispose();
+        try { _showSignal?.Set(); } catch { }
+        _showSignal?.Dispose();
+        _showSignal = null;
         _singleInstance?.Dispose();
         Shutdown();
     }
