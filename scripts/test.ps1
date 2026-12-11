@@ -9,10 +9,17 @@ dotnet run --project (Join-Path $root 'tests\AiroSharePlay.Tests\AiroSharePlay.T
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Running AirPlay bridge selftest + GOP replay test..."
-$py = "C:\Program Files\nekodrop\python\python.exe"
+$py = Join-Path $root 'dist\python\python.exe'
 if (-not (Test-Path $py)) { $py = "python" }
 & $py -I -X utf8 -u (Join-Path $root 'dist\engines\airplay\airplay-bridge.py') --selftest
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "Running AiroSharePlayService self-test..."
+& (Join-Path $root 'dist\AiroSharePlayService.exe') --selftest
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if (-not (Test-Path (Join-Path $root 'dist\engines\airdrop\engine.py'))) {
+    throw "Missing staged dist\engines\airdrop\engine.py"
+}
 
 & $py -X utf8 -c @"
 import socket, sys, time, urllib.request

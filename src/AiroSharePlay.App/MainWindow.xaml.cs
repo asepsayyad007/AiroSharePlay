@@ -59,20 +59,34 @@ public partial class MainWindow : Window
         StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
             (_app.RadioOn || _app.AirPlay.IsRunning) ? "Success" : "Warning");
 
-        if (_app.BeaconUnavailable)
+        if (_app.Settings.AirDropEnabled && !_app.ServiceConnected && RuntimeLocator.FindServiceExe() is not null)
+        {
+            BeaconHintTitle.Text = "AirDrop system service is not enabled";
+            BeaconHintBody.Text = "Click Enable AirDrop Service once (Administrator UAC) to install and start the built-in AWDL radio service.";
+            InstallServiceBtn.Visibility = Visibility.Visible;
+            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
+            BeaconHintBanner.Visibility = Visibility.Visible;
+        }
+        else if (_app.BeaconUnavailable)
         {
             BeaconHintTitle.Text = "Windows Bluetooth is turned off";
             BeaconHintBody.Text = "Turn on Bluetooth on this PC so iPhones on \"Everyone\" appear automatically (without Bluetooth, open the Share Sheet on your phone).";
+            InstallServiceBtn.Visibility = Visibility.Collapsed;
+            BluetoothSettingsBtn.Visibility = Visibility.Visible;
             BeaconHintBanner.Visibility = Visibility.Visible;
         }
         else if (_app.ContactsOnlyCount > 0 && _app.Peers.Count == 0)
         {
             BeaconHintTitle.Text = $"{_app.ContactsOnlyCount} device(s) set to Contacts Only";
             BeaconHintBody.Text = "Switch AirDrop on your iPhone/Mac to \"Everyone for 10 Minutes\" so this PC can see it.";
+            InstallServiceBtn.Visibility = Visibility.Collapsed;
+            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Visible;
         }
         else
         {
+            InstallServiceBtn.Visibility = Visibility.Collapsed;
+            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Collapsed;
         }
 
@@ -222,6 +236,33 @@ public partial class MainWindow : Window
 
     void OpenBluetoothSettings_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
+
+    async void InstallService_Click(object sender, RoutedEventArgs e)
+    {
+        var svcExe = RuntimeLocator.FindServiceExe();
+        if (svcExe is null) return;
+        InstallServiceBtn.IsEnabled = false;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var p = Process.Start(new ProcessStartInfo(svcExe, "--install-service")
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                });
+                p?.WaitForExit(30000);
+            });
+            _app.Service.RequestStatus();
+        }
+        catch (Exception) { }
+        finally
+        {
+            InstallServiceBtn.IsEnabled = true;
+            RefreshStatus();
+        }
+    }
 
     void PeerCard_Click(object sender, MouseButtonEventArgs e)
     {

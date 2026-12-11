@@ -23,20 +23,44 @@ foreach ($f in @($zipPath, $portableExe, $setupExe)) {
 New-Item -ItemType Directory -Force $stageDir | Out-Null
 
 $proj = Join-Path $root 'src\AiroSharePlay.App\AiroSharePlay.App.csproj'
+$svcProj = Join-Path $root 'src\AiroSharePlay.Service\AiroSharePlay.Service.csproj'
 $pubArgs = @('publish', $proj, '-c', 'Release', '-o', $stageDir, '--nologo', "-p:Version=$verNum")
+$svcArgs = @('publish', $svcProj, '-c', 'Release', '-o', $stageDir, '--nologo', "-p:Version=$verNum")
 if ($SelfContained) {
     $pubArgs += @('-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=false')
+    $svcArgs += @('-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=false')
 } else {
     $pubArgs += @('--self-contained', 'false')
+    $svcArgs += @('--self-contained', 'false')
 }
 Write-Host "Publishing AiroSharePlay $tag..."
 & dotnet @pubArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if (Test-Path $svcProj) {
+    & dotnet @svcArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 
-$enginesDest = Join-Path $stageDir 'engines\airplay'
-New-Item -ItemType Directory -Force $enginesDest | Out-Null
-Copy-Item -Path (Join-Path $root 'src\engines\airplay\*') -Destination $enginesDest -Recurse -Force
-Remove-Item -Path (Join-Path $enginesDest '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($eng in @('airplay', 'airdrop')) {
+    $srcEng = Join-Path $root "src\engines\$eng"
+    if (Test-Path $srcEng) {
+        $dstEng = Join-Path $stageDir "engines\$eng"
+        New-Item -ItemType Directory -Force $dstEng | Out-Null
+        Copy-Item -Path (Join-Path $srcEng '*') -Destination $dstEng -Recurse -Force
+        Remove-Item -Path (Join-Path $dstEng '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$rtDir = Join-Path $root 'runtime'
+foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio')) {
+    $srcSub = Join-Path $rtDir $sub
+    if (Test-Path $srcSub) {
+        $dstSub = Join-Path $stageDir $sub
+        New-Item -ItemType Directory -Force $dstSub | Out-Null
+        Copy-Item -Path (Join-Path $srcSub '*') -Destination $dstSub -Recurse -Force
+        Remove-Item -Path (Join-Path $dstSub '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 Get-ChildItem -LiteralPath $stageDir -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
 foreach ($doc in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md')) {
@@ -289,22 +313,24 @@ internal static class SetupApp
 
     internal static void StopRunningInstances()
     {
-        foreach (var procName in new[] { "AiroSharePlay", "nekodrop" })
+        RunExe("sc.exe", "stop AiroSharePlayService");
+        RunExe("sc.exe", "stop NekoDropService");
+        foreach (var procName in new[] { "AiroSharePlay", "AiroSharePlayService", "nekodrop", "NekoDropService", "awdld" })
         {
             foreach (var p in Process.GetProcessesByName(procName))
             {
                 try { p.Kill(); p.WaitForExit(3000); } catch { }
             }
         }
-        Thread.Sleep(350);
+        Thread.Sleep(450);
     }
 
     internal static void DoInstall(string targetDir, bool desktopShortcut, bool addFirewall, bool launchAfter, Action<int, string> progress)
     {
-        if (progress != null) progress(10, "Stopping existing AiroSharePlay processes...");
+        if (progress != null) progress(8, "Stopping running services & processes...");
         StopRunningInstances();
 
-        if (progress != null) progress(25, "Extracting application files...");
+        if (progress != null) progress(20, "Extracting application & runtime files...");
         Directory.CreateDirectory(targetDir);
         var asm = Assembly.GetExecutingAssembly();
         using (var stream = asm.GetManifestResourceStream("payload.zip"))
@@ -329,13 +355,14 @@ internal static class SetupApp
                         Directory.CreateDirectory(Path.GetDirectoryName(fullTarget));
                         entry.ExtractToFile(fullTarget, true);
                     }
-                    if (progress != null && idx % 4 == 0)
-                        progress(25 + (idx * 45) / total, "Extracting " + entry.Name + "...");
+                    if (progress != null && idx % 6 == 0)
+                        progress(20 + (idx * 45) / total, "Extracting " + entry.Name + "...");
                 }
             }
         }
 
         var exePath = Path.Combine(targetDir, "AiroSharePlay.exe");
+        var svcExe = Path.Combine(targetDir, "AiroSharePlayService.exe");
         var uninstExe = Path.Combine(targetDir, "Uninstall.exe");
         try
         {
@@ -344,16 +371,22 @@ internal static class SetupApp
         }
         catch { }
 
+        if (File.Exists(svcExe))
+        {
+            if (progress != null) progress(70, "Installing built-in AirDrop system service...");
+            RunExe(svcExe, "--install-service", 20000);
+        }
+
         if (addFirewall)
         {
-            if (progress != null) progress(75, "Configuring Windows Firewall for AirPlay & mDNS...");
+            if (progress != null) progress(80, "Configuring Windows Firewall for AirPlay & mDNS...");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
             RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay TCP\" dir=in action=allow protocol=TCP localport=7000-7010 profile=any");
             RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
             RunNetsh("advfirewall firewall add rule name=\"AiroSharePlay AirPlay UDP\" dir=in action=allow protocol=UDP localport=7000-7010,5353 profile=any");
         }
 
-        if (progress != null) progress(88, "Creating shortcuts and uninstall registration...");
+        if (progress != null) progress(90, "Creating shortcuts and uninstall registration...");
         var startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "AiroSharePlay.lnk");
         CreateShortcut(startMenu, exePath, targetDir);
         if (desktopShortcut)
@@ -386,10 +419,16 @@ internal static class SetupApp
 
     internal static void DoUninstall(string targetDir, Action<int, string> progress)
     {
-        if (progress != null) progress(20, "Stopping AiroSharePlay...");
+        if (progress != null) progress(15, "Restoring Wi-Fi driver & stopping AiroSharePlay...");
+        var svcExe = Path.Combine(targetDir, "AiroSharePlayService.exe");
+        if (File.Exists(svcExe))
+        {
+            RunExe(svcExe, "--give-back", 25000);
+            RunExe(svcExe, "--uninstall-service", 15000);
+        }
         StopRunningInstances();
 
-        if (progress != null) progress(45, "Removing firewall rules & shortcuts...");
+        if (progress != null) progress(50, "Removing firewall rules & shortcuts...");
         RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay TCP\"");
         RunNetsh("advfirewall firewall delete rule name=\"AiroSharePlay AirPlay UDP\"");
 
@@ -404,7 +443,7 @@ internal static class SetupApp
 
         try { Registry.LocalMachine.DeleteSubKeyTree(RegPath, false); } catch { }
 
-        if (progress != null) progress(75, "Removing installed files...");
+        if (progress != null) progress(78, "Removing installed files...");
         if (Directory.Exists(targetDir))
         {
             foreach (var entry in Directory.GetFileSystemEntries(targetDir))
@@ -420,6 +459,18 @@ internal static class SetupApp
             try { Directory.Delete(targetDir, true); } catch { }
         }
         if (progress != null) progress(100, "AiroSharePlay has been uninstalled.");
+    }
+
+    private static void RunExe(string file, string args, int timeoutMs = 8000)
+    {
+        try
+        {
+            using (var p = Process.Start(new ProcessStartInfo { FileName = file, Arguments = args, UseShellExecute = false, CreateNoWindow = true }))
+            {
+                if (p != null) p.WaitForExit(timeoutMs);
+            }
+        }
+        catch { }
     }
 
     private static void RunNetsh(string args)

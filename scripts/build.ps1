@@ -11,9 +11,30 @@ $appOut = Join-Path $root "src\AiroSharePlay.App\bin\$Configuration\net8.0-windo
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -Path (Join-Path $appOut '*') -Destination $out -Recurse -Force
 
-$enginesDest = Join-Path $out 'engines\airplay'
-New-Item -ItemType Directory -Force $enginesDest | Out-Null
-Copy-Item -Path (Join-Path $root 'src\engines\airplay\*') -Destination $enginesDest -Recurse -Force
-Remove-Item -Path (Join-Path $enginesDest '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+$svcOut = Join-Path $root "src\AiroSharePlay.Service\bin\$Configuration\net8.0-windows"
+if (Test-Path (Join-Path $svcOut 'AiroSharePlayService.exe')) {
+    Copy-Item -Path (Join-Path $svcOut 'AiroSharePlayService.*') -Destination $out -Force
+}
+
+foreach ($eng in @('airplay', 'airdrop')) {
+    $srcEng = Join-Path $root "src\engines\$eng"
+    if (Test-Path $srcEng) {
+        $dstEng = Join-Path $out "engines\$eng"
+        New-Item -ItemType Directory -Force $dstEng | Out-Null
+        Copy-Item -Path (Join-Path $srcEng '*') -Destination $dstEng -Recurse -Force
+        Remove-Item -Path (Join-Path $dstEng '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$rtDir = Join-Path $root 'runtime'
+foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio')) {
+    $srcSub = Join-Path $rtDir $sub
+    if (Test-Path $srcSub) {
+        $dstSub = Join-Path $out $sub
+        New-Item -ItemType Directory -Force $dstSub | Out-Null
+        Copy-Item -Path (Join-Path $srcSub '*') -Destination $dstSub -Recurse -Force
+        Remove-Item -Path (Join-Path $dstSub '__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Host "Build staged in $out"

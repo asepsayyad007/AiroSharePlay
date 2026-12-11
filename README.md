@@ -18,9 +18,9 @@ A clean, modern Windows 10/11 desktop app unifying **native Apple AirDrop (AWDL)
 
 ## Requirements
 
-- Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into modern Windows 10/11)
-- Python 3.10+ (or NekoDrop's bundled `python\python.exe` at `C:\Program Files\nekodrop\python\python.exe`)
-- Optional for AirDrop (AWDL): [NekoDrop](https://github.com/zheznanohana/nekodrop) installed so `NekoDropService` and `airdrop\engine.py` are available on the machine
+- Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into modern Windows 10/11).
+- Self-contained: AirPlay, the native AirDrop Python engine (`engines\airdrop\`), Python + crypto dependencies, and `AiroSharePlayService` are built directly into **AiroSharePlay** — **no external NekoDrop installation required**.
+- Run the **Setup** installer (`AiroSharePlay-Setup-v<version>-win-x64.exe`) to register `AiroSharePlayService` automatically, or click **Enable AirDrop Service** inside the **Portable** app when using native AWDL AirDrop.
 
 ## Build, Test & Run Locally
 

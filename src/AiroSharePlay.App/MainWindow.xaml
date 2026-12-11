@@ -139,12 +139,16 @@
               <TextBlock Text="Nearby Devices" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <!-- Bluetooth / Contacts Only Hint Banner -->
+            <!-- Bluetooth / Service / Contacts Only Hint Banner -->
             <Border x:Name="BeaconHintBanner" Background="{DynamicResource CardAltBg}" BorderBrush="{DynamicResource Warning}"
                     BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10" Visibility="Collapsed">
               <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="Bluetooth Settings"
-                        Click="OpenBluetoothSettings_Click" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <Button x:Name="InstallServiceBtn" Style="{StaticResource PrimaryBtn}" Content="Enable AirDrop Service"
+                          Click="InstallService_Click" Visibility="Collapsed"/>
+                  <Button x:Name="BluetoothSettingsBtn" Style="{StaticResource GhostBtn}" Content="Bluetooth Settings"
+                          Click="OpenBluetoothSettings_Click"/>
+                </StackPanel>
                 <StackPanel>
                   <TextBlock x:Name="BeaconHintTitle" Text="Windows Bluetooth is turned off" FontWeight="SemiBold" FontSize="12.5"/>
                   <TextBlock x:Name="BeaconHintBody" Text="Turn on Bluetooth so iPhones set to Everyone wake up automatically, or open the Share Sheet on your phone."

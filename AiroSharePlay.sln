@@ -1,4 +1,4 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
@@ -7,6 +7,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AiroSharePlay.App", "src\AiroSharePlay.App\AiroSharePlay.App.csproj", "{A2222222-2222-4222-8222-222222222202}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AiroSharePlay.Tests", "tests\AiroSharePlay.Tests\AiroSharePlay.Tests.csproj", "{A3333333-3333-4333-8333-333333333303}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{238D45C4-1DED-4055-81B6-639884A9E2B4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AiroSharePlay.Service", "src\AiroSharePlay.Service\AiroSharePlay.Service.csproj", "{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -26,5 +30,12 @@ Global
 		{A3333333-3333-4333-8333-333333333303}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A3333333-3333-4333-8333-333333333303}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A3333333-3333-4333-8333-333333333303}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{E787A6B2-5D0A-4FD5-A001-6D045FCEDC19} = {238D45C4-1DED-4055-81B6-639884A9E2B4}
 	EndGlobalSection
 EndGlobal

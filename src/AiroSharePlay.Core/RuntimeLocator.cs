@@ -4,17 +4,16 @@ namespace AiroSharePlay.Core;
 
 public static class RuntimeLocator
 {
-    static string ProgramFilesNekoDrop => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        "nekodrop");
-
     static IEnumerable<string> BaseSearchRoots()
     {
         yield return AppContext.BaseDirectory;
         var cur = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
         for (int i = 0; i < 6 && cur is not null; i++, cur = cur.Parent)
+        {
             yield return cur.FullName;
-        yield return ProgramFilesNekoDrop;
+            var rt = Path.Combine(cur.FullName, "runtime");
+            if (Directory.Exists(rt)) yield return rt;
+        }
     }
 
     public static string? FindPython()
@@ -57,8 +56,34 @@ public static class RuntimeLocator
     {
         foreach (var root in BaseSearchRoots())
         {
-            var p = Path.Combine(root, "airdrop", "engine.py");
-            if (File.Exists(p)) return p;
+            foreach (var rel in new[]
+            {
+                Path.Combine("engines", "airdrop", "engine.py"),
+                Path.Combine("src", "engines", "airdrop", "engine.py"),
+                Path.Combine("airdrop", "engine.py"),
+            })
+            {
+                var p = Path.Combine(root, rel);
+                if (File.Exists(p)) return p;
+            }
+        }
+        return null;
+    }
+
+    public static string? FindServiceExe()
+    {
+        foreach (var root in BaseSearchRoots())
+        {
+            foreach (var rel in new[]
+            {
+                "AiroSharePlayService.exe",
+                Path.Combine("src", "AiroSharePlay.Service", "bin", "Release", "net8.0-windows", "AiroSharePlayService.exe"),
+                Path.Combine("src", "AiroSharePlay.Service", "bin", "Debug", "net8.0-windows", "AiroSharePlayService.exe"),
+            })
+            {
+                var p = Path.Combine(root, rel);
+                if (File.Exists(p)) return p;
+            }
         }
         return null;
     }
@@ -73,6 +98,8 @@ public static class RuntimeLocator
             {
                 var parent = Directory.GetParent(dir)?.FullName;
                 if (parent is not null) candidates.Add(Path.Combine(parent, "pydeps"));
+                var grand = parent is not null ? Directory.GetParent(parent)?.FullName : null;
+                if (grand is not null) candidates.Add(Path.Combine(grand, "pydeps"));
             }
         }
         foreach (var root in BaseSearchRoots())
@@ -84,9 +111,6 @@ public static class RuntimeLocator
     {
         var asp = Path.Combine(AppLogger.DataDir, "appleid");
         if (File.Exists(Path.Combine(asp, "identity.json"))) return asp;
-        var neko = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "nekodrop", "appleid");
-        return Directory.Exists(neko) ? neko : null;
+        return Directory.Exists(asp) ? asp : null;
     }
 }

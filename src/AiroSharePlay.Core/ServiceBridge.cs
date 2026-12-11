@@ -8,7 +8,7 @@ using System.Threading.Channels;
 namespace AiroSharePlay.Core;
 
 /// <summary>
-/// Connects to the local NekoDropService (\\.\pipe\nekodrop) that manages the
+/// Connects to the built-in AiroSharePlayService (\\.\pipe\nekodrop) that manages the
 /// user-mode Wi-Fi radio and awdl0 virtual adapter for native AirDrop.
 /// </summary>
 public sealed class ServiceBridge : IDisposable
