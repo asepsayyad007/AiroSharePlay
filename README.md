@@ -73,9 +73,10 @@ Get-FileHash .\AiroSharePlay-Setup-v*-win-x64.exe -Algorithm SHA256
 - **OS:** Windows 10 (build 19041+) or Windows 11 (`x64`)
 - **Runtime:** `.NET 8 Desktop Runtime` *(already bundled inside self-contained GitHub Release installers)* and **Microsoft Edge WebView2 Runtime** *(preinstalled on modern Windows 10/11)*
 - **AirPlay:** Works on any Windows PC connected via Ethernet or Wi-Fi on the same LAN as the Apple device
-- **AirDrop (`AWDL`):** Supports **33 active PCIe Wi-Fi card profiles** validated by `AiroSharePlayService.exe --selftest`:
-  - **Concurrent Mode *(Wi-Fi + AirDrop simultaneously)*:** Intel AX200 / AX201 / AX210 / AX211 / AX411 / AX203 / 9560 / BE200 / BE201 families, MediaTek MT7902 / MT7921 / MT7922 / MT7925 (uses the bundled WHCP-signed `tap0901` virtual bridge while running AWDL)
-  - **On-Demand Mode:** Realtek RTL8852BE / RTL8852CE / RTL8922AE & MediaTek MT7927 (Windows keeps Wi-Fi normally and switches only during AirDrop transfers)
+- **AirDrop (`AWDL`):** Supports **33 active PCIe Wi-Fi card profiles** (plus automatic upfront compatibility detection so unsupported laptops skip AirDrop service setup and clearly keep AirPlay active):
+  - **Concurrent Mode *(Wi-Fi + AirDrop simultaneously)*:** Intel AX200 / AX201 / AX210 / AX211 / AX411 / Killer AX1650i–AX1690 / AX203 (`7740`) / 9560 (`Qu`/`QuZ`) / BE201 *(experimental)*, plus MediaTek MT7902 / MT7922 *(5 GHz Wi-Fi)* / MT7925 *(5 GHz Wi-Fi)*
+  - **On-Demand Mode *(Windows keeps Wi-Fi normally; switches during transfer)*:** Realtek RTL8852CE / RTL8852BE *(experimental)* / RTL8922AE *(experimental)*, Intel BE200 *(experimental)*, MediaTek MT7921 / MT7927 *(experimental)*
+  - **Not Supported for AirDrop *(AirPlay still works normally)*:** Qualcomm / Qualcomm Atheros (`WCN6855`, `WCN7850`, `QCA6390`, etc.), Broadcom (`BCM43xx`), Intel BE211 (`WH` radio) & Wi-Fi 7 CNVi (`8086:E440`/`E340`/`D340` or `7740` Wi-Fi 7), Intel `QnJ`/`SnJ`/`Ma` (`2720`/`2726`/`2729`), legacy Intel `9260`/`9560` (`2526`/`9DF0`/`A370`), other Realtek/MediaTek chips (`RTL8852AE`, `RTL8851BE`, `RTL8822CE`, `RTL8821CE`, `MT7663`, etc.), and USB Wi-Fi adapters
 
 ### Firewall Ports Provisioned Automatically
 - **AirDrop (Link-Local `fe80::/64`):** `TCP 8771–8779, 18771–18779, 28771–28779` · `UDP 5353`

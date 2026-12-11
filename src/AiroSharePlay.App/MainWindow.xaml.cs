@@ -40,19 +40,31 @@ public partial class MainWindow : Window
     {
         SideDeviceName.Text = _app.Settings.DeviceName;
         Radar.DeviceName = _app.Settings.DeviceName;
-        Radar.SetScanning(_app.Settings.AirDropEnabled && IsVisible);
-        Radar.SetCaption(_app.RadioOn
-            ? "Scanning nearby Apple devices..."
-            : _app.RadioState == "error"
-                ? "AirDrop radio error — click Repair Service below"
-                : _app.ServiceNeedsRepair && _app.ServiceConnected
-                    ? "AirDrop driver & service repair needed"
-                    : _app.ServiceConnected
-                        ? "Waking AirDrop radio..."
-                        : "AirDrop service offline — AirPlay ready");
+        var compat = _app.WifiCompatibility;
+        bool hwOk = _app.IsAirDropHardwareSupported;
+        Radar.SetScanning(hwOk && _app.Settings.AirDropEnabled && IsVisible);
+        Radar.SetCaption(!hwOk
+            ? (compat.OverallLevel == WifiSupportLevel.NoneDetected
+                ? "No compatible Wi-Fi card — AirDrop won't work (AirPlay ready)"
+                : "Wi-Fi card incompatible with AirDrop — AirPlay Mirror ready")
+            : _app.RadioOn
+                ? "Scanning nearby Apple devices..."
+                : _app.RadioState == "error"
+                    ? "AirDrop radio error — click Repair Service below"
+                    : _app.ServiceNeedsRepair && _app.ServiceConnected
+                        ? "AirDrop driver & service repair needed"
+                        : _app.ServiceConnected
+                            ? "Waking AirDrop radio..."
+                            : "AirDrop service offline — AirPlay ready");
+        EmptyPeersHint.Text = hwOk
+            ? "Open AirDrop on your Apple device (Everyone for 10 Minutes) or drag files onto this window."
+            : "AirDrop will not work on this PC's Wi-Fi hardware. Switch to AirPlay Mirror to stream your Apple device's screen and audio.";
         QuickAutoAcceptBtn.Content = _app.Settings.AirDropAutoAccept ? "Auto-Accept: On" : "Ask First";
+        QuickAutoAcceptBtn.IsEnabled = hwOk;
 
-        string adState = !_app.Settings.AirDropEnabled ? "AirDrop Off"
+        string adState = !hwOk
+            ? (compat.OverallLevel == WifiSupportLevel.NoneDetected ? "No Wi-Fi Card" : "AirDrop Incompatible")
+            : !_app.Settings.AirDropEnabled ? "AirDrop Off"
             : _app.RadioOn ? $"AirDrop Ready (Ch {_app.Channel})"
             : _app.RadioState == "error" ? "AirDrop Error"
             : _app.ServiceConnected ? "AirDrop Standby"
@@ -65,55 +77,43 @@ public partial class MainWindow : Window
 
         HeaderStatusText.Text = $"{adState} · {apState}";
         StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
-            (_app.RadioOn || _app.AirPlay.IsRunning) ? "Success" : "Warning");
+            ((hwOk && _app.RadioOn) || _app.AirPlay.IsRunning) ? "Success" : "Warning");
 
-        if (_app.Settings.AirDropEnabled && !_app.ServiceConnected && RuntimeLocator.FindServiceExe() is not null)
+        if (!hwOk)
         {
-            BeaconHintTitle.Text = "AirDrop system service is not enabled";
-            BeaconHintBody.Text = "Click Enable AirDrop Service once (Administrator UAC) to install the built-in service, register-proxy driver, TAP adapter, and firewall rules.";
-            InstallServiceBtn.Content = "Enable AirDrop Service";
-            InstallServiceBtn.Visibility = Visibility.Visible;
-            RetryWakeBtn.Visibility = Visibility.Collapsed;
-            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
-            BeaconHintBanner.Visibility = Visibility.Visible;
+            SetBeaconBanner("Danger", compat.Headline, compat.Detail, showAirPlay: true);
+        }
+        else if (_app.Settings.AirDropEnabled && !_app.ServiceConnected && RuntimeLocator.FindServiceExe() is not null)
+        {
+            SetBeaconBanner("Warning",
+                "AirDrop system service is not enabled",
+                "Click Enable AirDrop Service once (Administrator UAC) to install the built-in service, register-proxy driver, TAP adapter, and firewall rules.",
+                showInstall: true, installText: "Enable AirDrop Service");
         }
         else if (_app.Settings.AirDropEnabled && (_app.RadioState == "error" || (_app.ServiceConnected && _app.ServiceNeedsRepair)) && RuntimeLocator.FindServiceExe() is not null)
         {
-            BeaconHintTitle.Text = _app.RadioState == "error"
-                ? "AirDrop radio failed to start"
-                : "AirDrop service or driver setup is incomplete";
-            BeaconHintBody.Text = !string.IsNullOrWhiteSpace(_app.RadioDetail)
+            string body = !string.IsNullOrWhiteSpace(_app.RadioDetail)
                 ? $"{_app.RadioDetail} Click Repair AirDrop Service (UAC) to install the bundled driver certificate, TAP adapter, and firewall rules."
                 : "Click Repair AirDrop Service (UAC) to update the system service, driver certificate, TAP adapter, and firewall rules.";
-            InstallServiceBtn.Content = "Repair AirDrop Service";
-            InstallServiceBtn.Visibility = Visibility.Visible;
-            RetryWakeBtn.Visibility = _app.ServiceConnected ? Visibility.Visible : Visibility.Collapsed;
-            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
-            BeaconHintBanner.Visibility = Visibility.Visible;
+            SetBeaconBanner("Warning",
+                _app.RadioState == "error" ? "AirDrop radio failed to start" : "AirDrop service or driver setup is incomplete",
+                body, showInstall: true, installText: "Repair AirDrop Service", showRetry: _app.ServiceConnected);
         }
         else if (_app.BeaconUnavailable)
         {
-            BeaconHintTitle.Text = "Windows Bluetooth is turned off";
-            BeaconHintBody.Text = "Turn on Bluetooth on this PC so iPhones on \"Everyone\" appear automatically (without Bluetooth, open the Share Sheet on your phone).";
-            InstallServiceBtn.Visibility = Visibility.Collapsed;
-            RetryWakeBtn.Visibility = Visibility.Collapsed;
-            BluetoothSettingsBtn.Visibility = Visibility.Visible;
-            BeaconHintBanner.Visibility = Visibility.Visible;
+            SetBeaconBanner("Warning",
+                "Windows Bluetooth is turned off",
+                "Turn on Bluetooth on this PC so iPhones on \"Everyone\" appear automatically (without Bluetooth, open the Share Sheet on your phone).",
+                showBluetooth: true);
         }
         else if (_app.ContactsOnlyCount > 0 && _app.Peers.Count == 0)
         {
-            BeaconHintTitle.Text = $"{_app.ContactsOnlyCount} device(s) set to Contacts Only";
-            BeaconHintBody.Text = "Switch AirDrop on your iPhone/Mac to \"Everyone for 10 Minutes\" so this PC can see it.";
-            InstallServiceBtn.Visibility = Visibility.Collapsed;
-            RetryWakeBtn.Visibility = Visibility.Collapsed;
-            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
-            BeaconHintBanner.Visibility = Visibility.Visible;
+            SetBeaconBanner("Warning",
+                $"{_app.ContactsOnlyCount} device(s) set to Contacts Only",
+                "Switch AirDrop on your iPhone/Mac to \"Everyone for 10 Minutes\" so this PC can see it.");
         }
         else
         {
-            InstallServiceBtn.Visibility = Visibility.Collapsed;
-            RetryWakeBtn.Visibility = Visibility.Collapsed;
-            BluetoothSettingsBtn.Visibility = Visibility.Collapsed;
             BeaconHintBanner.Visibility = Visibility.Collapsed;
         }
 
@@ -152,6 +152,33 @@ public partial class MainWindow : Window
             ApAutoOpenBox.IsChecked = s.AirPlayAutoOpen;
             ApSoundBox.IsChecked = s.AirPlaySound;
             ApMusicBox.IsChecked = s.AirPlayMusic;
+
+            var compat = _app.WifiCompatibility;
+            bool hwOk = compat.CanUseAirDrop;
+            SetAirDropOnBox.IsEnabled = hwOk;
+            SetAutoAcceptBox.IsEnabled = hwOk;
+            ModeConcurrent.IsEnabled = hwOk;
+            ModeOnDemand.IsEnabled = hwOk;
+            ModeOff.IsEnabled = hwOk;
+
+            WifiCompatBox.SetResourceReference(Border.BorderBrushProperty,
+                compat.OverallLevel switch
+                {
+                    WifiSupportLevel.Supported => "Success",
+                    WifiSupportLevel.SupportedLimited => "Warning",
+                    _ => "Danger",
+                });
+            WifiCompatTitle.Text = compat.Headline;
+            WifiCompatMeta.Text = compat.Cards.Count > 0
+                ? string.Join(" · ", compat.Cards.Select(c =>
+                    string.IsNullOrWhiteSpace(c.AdapterName) || c.AdapterName.Equals(c.ChipName, StringComparison.OrdinalIgnoreCase)
+                        ? $"{c.ChipName} [{c.ShortId}]"
+                        : $"{c.AdapterName} [{c.ShortId}]"))
+                : "No PCIe or USB wireless LAN adapter detected";
+            WifiCompatMeta.Visibility = Visibility.Visible;
+            WifiCompatNote.Text = hwOk
+                ? compat.Detail
+                : $"{compat.Detail}";
         }
         finally
         {
@@ -263,8 +290,35 @@ public partial class MainWindow : Window
 
     void ScanNearby_Click(object sender, RoutedEventArgs e)
     {
+        if (!_app.IsAirDropHardwareSupported)
+        {
+            _app.RefreshWifiCompatibility();
+            return;
+        }
         Radar.PulseNow();
         _app.TriggerNearbyScan(forceWake: true);
+    }
+
+    void OpenAirPlayTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (NavAirPlay is not null) NavAirPlay.IsChecked = true;
+    }
+
+    void RecheckWifi_Click(object sender, RoutedEventArgs e) => _app.RefreshWifiCompatibility();
+
+    void SetBeaconBanner(string borderKey, string title, string body,
+        bool showInstall = false, string installText = "Enable AirDrop Service",
+        bool showRetry = false, bool showAirPlay = false, bool showBluetooth = false)
+    {
+        BeaconHintBanner.SetResourceReference(Border.BorderBrushProperty, borderKey);
+        BeaconHintTitle.Text = title;
+        BeaconHintBody.Text = body;
+        InstallServiceBtn.Content = installText;
+        InstallServiceBtn.Visibility = showInstall ? Visibility.Visible : Visibility.Collapsed;
+        RetryWakeBtn.Visibility = showRetry ? Visibility.Visible : Visibility.Collapsed;
+        OpenAirPlayBannerBtn.Visibility = showAirPlay ? Visibility.Visible : Visibility.Collapsed;
+        BluetoothSettingsBtn.Visibility = showBluetooth ? Visibility.Visible : Visibility.Collapsed;
+        BeaconHintBanner.Visibility = Visibility.Visible;
     }
 
     void OpenBluetoothSettings_Click(object sender, RoutedEventArgs e) =>

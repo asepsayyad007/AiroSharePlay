@@ -386,11 +386,16 @@ internal static class SetupApp
         }
         catch { }
 
-        if (File.Exists(svcExe))
+        bool airDropSupported = CheckAirDropHardwareSupported(exePath);
+        if (airDropSupported && File.Exists(svcExe))
         {
             if (progress != null) progress(70, "Installing built-in AirDrop service, driver & TAP adapter...");
             int svcRc = RunExe(svcExe, "--install-service --app-dir \"" + targetDir + "\"", 60000);
             if (svcRc != 0) throw new InvalidOperationException("Failed to install AiroSharePlayService / AWDL driver (exit code " + svcRc + ").");
+        }
+        else if (!airDropSupported)
+        {
+            if (progress != null) progress(70, "Wi-Fi card unsupported for AirDrop — configuring AirPlay only...");
         }
 
         if (addFirewall)
@@ -426,7 +431,9 @@ internal static class SetupApp
             }
         }
 
-        if (progress != null) progress(100, "Installation complete.");
+        if (progress != null) progress(100, airDropSupported
+            ? "Installation complete."
+            : "Installed (AirPlay ready — Wi-Fi card is not compatible with AirDrop).");
         if (launchAfter && File.Exists(exePath))
         {
             Process.Start(new ProcessStartInfo { FileName = exePath, WorkingDirectory = targetDir, UseShellExecute = true });
@@ -475,6 +482,32 @@ internal static class SetupApp
             try { Directory.Delete(targetDir, true); } catch { }
         }
         if (progress != null) progress(100, "AiroSharePlay has been uninstalled.");
+    }
+
+    private static bool CheckAirDropHardwareSupported(string appExePath)
+    {
+        try
+        {
+            if (!File.Exists(appExePath)) return true;
+            using (var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = appExePath,
+                Arguments = "--check-wifi-json",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            }))
+            {
+                if (p == null) return true;
+                var json = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(10000);
+                if (!string.IsNullOrEmpty(json) && json.IndexOf("\"canUseAirDrop\":false", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+            }
+        }
+        catch { }
+        return true;
     }
 
     private static int RunExe(string file, string args, int timeoutMs = 8000)

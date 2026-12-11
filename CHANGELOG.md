@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.24
+### Wi-Fi Card Compatibility Detection & AirPlay-Ready Fallback
+- **Upfront Hardware Compatibility Scanner (`WifiCompatibility`):** Evaluates internal PCIe/CNVi and USB Wi-Fi adapters directly from Windows device IDs (`SetupDi` + network class matching) against all 33 supported Intel, Realtek, and MediaTek AWDL profiles alongside known incompatible chipsets (Qualcomm/Atheros, Broadcom, unsupported Realtek `8852AE`/`8851BE`/`8822CE`/`8821CE`, unported Intel `QnJ`/`SnJ`/`Ma`/Wi-Fi 7 CNVi/`BE211`/legacy `9260`/`9560`, unsupported MediaTek `MT76xx`, and USB Wi-Fi adapters).
+- **Clear AirDrop Incompatibility Warnings (No Misleading Prompts):** When no compatible Wi-Fi card is present, the Nearby Drop view and Settings panel immediately display the detected card name, hardware ID, exact reason AirDrop cannot run on it, skip the `Enable AirDrop Service` UAC prompt, and confirm that **AirPlay Screen Mirroring & Audio remain fully usable** over Wi-Fi or Ethernet (with a one-click jump to **AirPlay Mirror**).
+- **Capability Notes for Supported Limited Cards:** Cards that run On-Demand only (`RTL8852CE`, `RTL8852BE`, `RTL8922AE`, `MT7921`, `MT7927`, `BE200`) or 5 GHz Concurrent (`MT7902`, `MT7922`, `MT7925`) now surface mode notes in Settings alongside a **Re-check** button.
+- **Smart Setup Installer Behavior:** `AiroSharePlay-Setup` automatically probes `--check-wifi-json` after extracting files and skips installing the AirDrop service/driver stack on incompatible laptops while keeping AirPlay firewall rules and desktop shortcuts configured.
+
 ## v1.0.23
 ### Full Self-Contained Bundle & Release Packaging
 - **Complete Repository Runtime Bundle:** Included the full self-contained `runtime\` payload (`python\`, `pydeps\`, `awdl\`, `driver\`, `radio\`, and `tap\`) directly in the source repository so tag-triggered CI builds (`v*`) produce batteries-included Portable, Setup, and ZIP installers automatically.

@@ -34,6 +34,9 @@ public partial class App : Application
     public ObservableCollection<PeerDevice> Peers { get; } = [];
     public ObservableCollection<TransferOffer> Offers { get; } = [];
 
+    public WifiCompatibilityReport WifiCompatibility { get; private set; } =
+        new(WifiSupportLevel.NoneDetected, false, "", "", []);
+    public bool IsAirDropHardwareSupported => WifiCompatibility.CanUseAirDrop;
     public bool ServiceConnected { get; private set; }
     public bool RadioOn { get; private set; }
     public string RadioState { get; private set; } = "";
@@ -54,6 +57,34 @@ public partial class App : Application
             AppLogger.Write("fatal-ui", ev.Exception.ToString());
             ev.Handled = false;
         };
+
+        if (e.Args.Contains("--check-wifi-json", StringComparer.Ordinal))
+        {
+            var compat = Core.WifiCompatibility.ScanSystem();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                canUseAirDrop = compat.CanUseAirDrop,
+                level = compat.OverallLevel.ToString(),
+                headline = compat.Headline,
+                detail = compat.Detail,
+                cards = compat.Cards.Select(c => new
+                {
+                    c.ShortId,
+                    c.HardwareId,
+                    c.AdapterName,
+                    c.ChipName,
+                    c.Vendor,
+                    level = c.Level.ToString(),
+                    c.SupportedModes,
+                    c.StatusText,
+                    c.DetailNote,
+                }),
+            }));
+            Console.Out.Flush();
+            Environment.ExitCode = 0;
+            Shutdown(0);
+            return;
+        }
 
         if (e.Args.Contains("--ui-selftest", StringComparer.Ordinal))
         {
@@ -97,6 +128,8 @@ public partial class App : Application
 
         Settings = SettingsStore.Load();
         ApplyTheme();
+        WifiCompatibility = Core.WifiCompatibility.ScanSystem();
+        AppLogger.Write("compat", $"canUseAirDrop={WifiCompatibility.CanUseAirDrop} level={WifiCompatibility.OverallLevel} headline={WifiCompatibility.Headline}");
 
         WireService();
         WireAirDrop();
@@ -155,14 +188,14 @@ public partial class App : Application
             var detail = (string?)o["detail"] ?? "";
             if (radio == "error" && (RadioState != "error" || RadioDetail != detail) && !string.IsNullOrWhiteSpace(detail))
                 AppLogger.Write("service", $"Radio error: {detail}");
-            if (radio == "on" && _lastRadio != "on" && _lastRadio != "" && Settings.AirDropEnabled)
+            if (radio == "on" && _lastRadio != "on" && _lastRadio != "" && Settings.AirDropEnabled && IsAirDropHardwareSupported)
                 _ = RestartAirDropAsync();
             _lastRadio = radio;
             RadioState = radio;
             RadioDetail = detail;
             RadioOn = radio == "on";
             Channel = (int?)o["channel"] ?? 0;
-            if (RadioOn && Settings.AirDropEnabled && !AirDrop.Running)
+            if (RadioOn && Settings.AirDropEnabled && IsAirDropHardwareSupported && !AirDrop.Running)
                 _ = RestartAirDropAsync();
             _mainWindow?.RefreshStatus();
         });
@@ -376,9 +409,26 @@ public partial class App : Application
         });
     }
 
+    public WifiCompatibilityReport RefreshWifiCompatibility()
+    {
+        bool wasSupported = IsAirDropHardwareSupported;
+        WifiCompatibility = Core.WifiCompatibility.ScanSystem();
+        AppLogger.Write("compat", $"Recheck canUseAirDrop={WifiCompatibility.CanUseAirDrop} level={WifiCompatibility.OverallLevel} headline={WifiCompatibility.Headline}");
+        ApplySettings(syncRadioMode: !wasSupported && IsAirDropHardwareSupported);
+        if (!wasSupported && IsAirDropHardwareSupported) Service.RequestStatus();
+        _mainWindow?.RefreshSettingsUi();
+        _mainWindow?.RefreshStatus();
+        return WifiCompatibility;
+    }
+
     public void ApplySettings(bool syncRadioMode = false)
     {
         AirPlay.Apply(Settings);
+        if (!IsAirDropHardwareSupported)
+        {
+            _ = AirDrop.StopAsync();
+            return;
+        }
         if (syncRadioMode) _ = Service.SetModeAsync(Settings.AirDropMode);
         if (!Settings.AirDropEnabled) _ = AirDrop.StopAsync();
         else if (AirDrop.Running) AirDrop.Apply(Settings);
@@ -387,7 +437,7 @@ public partial class App : Application
 
     async Task RestartAirDropAsync()
     {
-        if (_restartingAirDrop || !Settings.AirDropEnabled) return;
+        if (_restartingAirDrop || !Settings.AirDropEnabled || !IsAirDropHardwareSupported) return;
         _restartingAirDrop = true;
         try
         {
@@ -409,7 +459,7 @@ public partial class App : Application
 
     async Task RunWatchdogAsync()
     {
-        if (!Settings.AirDropEnabled || !RadioOn) return;
+        if (!IsAirDropHardwareSupported || !Settings.AirDropEnabled || !RadioOn) return;
         int now = await Task.Run(AirDropEngine.GetAwdlInterfaceIndex);
         if (now < 0) return;
         if (!AirDrop.Running) await RestartAirDropAsync();
@@ -419,6 +469,7 @@ public partial class App : Application
 
     public void TriggerNearbyScan(bool forceWake = false)
     {
+        if (!IsAirDropHardwareSupported || !Settings.AirDropEnabled) return;
         Service.SetPanelVisible(true);
         if (forceWake)
         {
@@ -608,6 +659,7 @@ public partial class App : Application
         SettingsStore.Normalize(Settings);
         ApplyTheme();
 
+        WifiCompatibility = Core.WifiCompatibility.Evaluate([]);
         var mw = new MainWindow(this) { ShowInTaskbar = false, Left = -32000, Top = -32000 };
         mw.Show();
         mw.UpdateLayout();
@@ -616,6 +668,14 @@ public partial class App : Application
             Console.Error.WriteLine("FAIL: RefreshSettingsUi mutated AirPlay flags during MainWindow load");
             return 1;
         }
+        WifiCompatibility = Core.WifiCompatibility.Evaluate([new RawPnpDevice(@"PCI\VEN_17CB&DEV_1107\4&1", "Qualcomm WCN7850")]);
+        mw.RefreshSettingsUi();
+        mw.RefreshStatus();
+        mw.UpdateLayout();
+
+        WifiCompatibility = Core.WifiCompatibility.Evaluate([new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Killer(R) Wi-Fi 6E AX1650i")]);
+        mw.RefreshSettingsUi();
+        mw.RefreshStatus();
         Settings.ThemeMode = "Light";
         ApplyTheme();
         mw.UpdateLayout();

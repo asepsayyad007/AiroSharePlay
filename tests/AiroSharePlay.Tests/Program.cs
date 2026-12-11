@@ -203,5 +203,58 @@ var incomingNote = AirDropTransferHelper.FormatIncomingNotification("Asep's iPho
 Check(incomingNote.Title.Contains("Asep's iPhone") && incomingNote.Body.Contains("IMG_1234.HEIC") && incomingNote.Body.Contains("2 MB"),
     "FormatIncomingNotification formats sender, item & size");
 
+// 6. WifiCompatibility rules (supported, limited/on-demand, shared-ID overrides, incompatible, Ethernet/WWAN filtering)
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Killer(R) Wi-Fi 6E AX1650i")).Level == WifiSupportLevel.Supported,
+    "WifiCompatibility classifies Intel AX211/AX1650i as Supported");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_10EC&DEV_C852\4&1", "Realtek 8852CE")).Level == WifiSupportLevel.SupportedLimited,
+    "WifiCompatibility classifies RTL8852CE as SupportedLimited (On-Demand)");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_14C3&DEV_7925\4&1", "MediaTek MT7925")).SupportedModes.Contains("5 GHz"),
+    "WifiCompatibility notes 5 GHz Concurrent mode for MT7925");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7740\3&1", "Intel(R) Wi-Fi 6 AX203")).Level == WifiSupportLevel.Supported,
+    "WifiCompatibility classifies 8086:7740 AX203 as Supported");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7740\3&1", "Intel(R) Wi-Fi 7 BE201")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects Wi-Fi 7 radio on shared 8086:7740 slot");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_A840&SUBSYS_00948086\3&1", "Intel(R) Wi-Fi 6E AX211")).IsSupported,
+    "WifiCompatibility accepts Lunar Lake AX211 on 8086:A840 subsystem 0094");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_A840\3&1", "Intel(R) Wi-Fi 7 BE211 320MHz")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects Intel BE211 WH radio on 8086:A840");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_A840\3&1", "Intel(R) Wi-Fi 7 BE201")).IsSupported,
+    "WifiCompatibility accepts Intel BE201 on 8086:A840");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_E440\3&1", "Intel(R) Wi-Fi 6E AX211")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects unported Intel 8086:E440 Wi-Fi 7 CNVi");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_9DF0\3&1", "Intel(R) Wireless-AC 9560")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects legacy 8th/9th Gen Intel 9560 (9DF0)");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_10EC&DEV_8852\4&1", "Realtek RTL8852AE")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects Realtek RTL8852AE");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_17CB&DEV_1107\4&1", "Qualcomm FastConnect 7800")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects Qualcomm WCN7850");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_14E4&DEV_43BA\4&1", "Broadcom BCM43602")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects Broadcom BCM43602");
+Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"USB\VID_0BDA&PID_8812\00E04C000001", "Realtek USB 802.11ac NIC")).Level == WifiSupportLevel.Unsupported,
+    "WifiCompatibility rejects USB Wi-Fi adapters");
+Check(!WifiCompatibility.IsKnownWifiId(@"PCI\VEN_8086&DEV_43F01\3&1") && !WifiCompatibility.IsKnownWifiId(@"PCI\VEN_10EC&DEV_C8520\4&1"),
+    "WifiCompatibility enforces 4-hex PCI device ID boundary");
+
+var mixedLaptop = new[]
+{
+    new RawPnpDevice(@"PCI\VEN_10EC&DEV_8168\4&2", "Killer E2600 Gigabit Ethernet Controller", "Realtek PCIe GbE Family Controller", "Net"),
+    new RawPnpDevice(@"PCI\VEN_14C3&DEV_4D75\4&1", "Intel(R) 5G Solution 5000", "Wireless broadband modem", "Net"),
+    new RawPnpDevice(@"PCI\VEN_10EC&DEV_8852\4&1", "", "", ""),
+    new RawPnpDevice(@"ROOT\NET\0000", "Microsoft Wi-Fi Direct Virtual Adapter", "", "Net"),
+};
+var filtered = WifiCompatibility.SelectWirelessDevices(mixedLaptop, [new RawNicInfo(@"PCI\VEN_14C3&DEV_4D75\4&1", false, true)]);
+Check(filtered.Count == 1 && filtered[0].InstanceId.Contains("DEV_8852"),
+    "WifiCompatibility SelectWirelessDevices isolates wireless PCI card from Ethernet, WWAN & virtual adapters");
+var incompatReport = WifiCompatibility.Evaluate(filtered);
+Check(!incompatReport.CanUseAirDrop && incompatReport.OverallLevel == WifiSupportLevel.Unsupported && incompatReport.Detail.Contains("AirPlay"),
+    "WifiCompatibility incompatible report disables AirDrop and highlights AirPlay availability");
+var noWifiReport = WifiCompatibility.Evaluate([]);
+Check(!noWifiReport.CanUseAirDrop && noWifiReport.OverallLevel == WifiSupportLevel.NoneDetected && noWifiReport.Detail.Contains("AirPlay"),
+    "WifiCompatibility empty scan reports NoneDetected with AirPlay availability");
+
+var activeProxy = WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Intel Wi-Fi user-space register proxy (nekodrop)", "", "WinAwdlRadio"));
+Check(activeProxy.IsSupported && !activeProxy.AdapterName.Contains("nekodrop", StringComparison.OrdinalIgnoreCase),
+    "WifiCompatibility normalizes active register-proxy adapter name without exposing legacy brand");
+
 Console.WriteLine(failures == 0 ? "ALL_CORE_TESTS_PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;
