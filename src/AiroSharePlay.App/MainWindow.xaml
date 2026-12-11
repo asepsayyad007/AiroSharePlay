@@ -320,6 +320,7 @@
 
           <!-- VIEW 4: ABOUT -->
           <StackPanel x:Name="PageAbout" Visibility="Collapsed">
+            <!-- App Header -->
             <Border Style="{StaticResource Card}">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -331,7 +332,7 @@
                   <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock Text="AiroSharePlay" FontSize="17" FontWeight="Bold"/>
-                      <Border Background="{DynamicResource AccentSubtle}" CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                      <Border Background="{DynamicResource AccentSubtle}" CornerRadius="6" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="AboutVersionText" Text="v1.0.21" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                       </Border>
                     </StackPanel>
@@ -341,58 +342,110 @@
               </DockPanel>
             </Border>
 
+            <!-- Developer Hero Card -->
             <Border Style="{StaticResource Card}">
               <StackPanel>
-                <DockPanel Margin="0,0,0,10">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="Portfolio" Tag="https://asepsayyad007.in/" Click="OpenUrl_Click" VerticalAlignment="Center"/>
-                  <StackPanel>
-                    <TextBlock Text="Developer" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
-                    <TextBlock Text="Asep Sayyad (@asepsayyad007)" FontSize="16" FontWeight="Bold" Margin="0,1,0,0"/>
-                    <TextBlock Text="Linux System Administrator · DevOps Engineer · Open-Source Developer" FontSize="12" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="asepsayyad007.in" Tag="https://asepsayyad007.in/" Click="OpenUrl_Click" VerticalAlignment="Top" Margin="12,4,0,0"/>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid Width="68" Height="68" Margin="0,0,16,0">
+                      <Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="2">
+                        <Ellipse.Fill>
+                          <ImageBrush ImageSource="Assets/developer-profile.png" Stretch="UniformToFill"/>
+                        </Ellipse.Fill>
+                      </Ellipse>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Asep Sayyad" FontSize="17" FontWeight="Bold"/>
+                        <Border Background="{DynamicResource CardAltBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                          <TextBlock Text="@asepsayyad007" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="Linux Administrator · DevOps &amp; Cloud Specialist · Open-Source Developer" FontSize="12" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                      <TextBlock Text="Building local-first networking utilities, automation pipelines, and zero-cloud privacy tools." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,0" MaxWidth="430"/>
+                    </StackPanel>
                   </StackPanel>
                 </DockPanel>
-                <TextBlock Text="Specializes in Linux infrastructure automation, cross-platform productivity utilities, self-hosting, and zero-cloud local-network tools focused on privacy and system reliability."
-                           FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                <TextBlock Text="Core Stack" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                <TextBlock Text="Linux, Docker, GitHub Actions, Cloudflare, Shell, TypeScript, JavaScript, Python, Kotlin, React, Node.js, Electron"
-                           FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                <Border Height="1" Background="{DynamicResource Divider}" Margin="0,14,0,12"/>
 
-                <TextBlock Text="Top Projects" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <DockPanel Margin="0,0,0,8">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007/AiroShare" Margin="0,0,6,0" Click="OpenUrl_Click"/>
-                    <Button Style="{StaticResource GhostBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/search?query=AiroShare" Click="OpenUrl_Click"/>
-                  </StackPanel>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="1) AiroShare" FontWeight="SemiBold" FontSize="12.5"/>
-                    <TextBlock Text="Local Wi-Fi media &amp; file server for PCs, Smart TVs, VLC, and mobile" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
-                  </StackPanel>
-                </DockPanel>
-                <DockPanel Margin="0,0,0,12">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/detail/9p3vztk6q025" Click="OpenUrl_Click" VerticalAlignment="Center"/>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="2) AiroSpeedMonitor" FontWeight="SemiBold" FontSize="12.5"/>
-                    <TextBlock Text="Real-time network bandwidth telemetry &amp; floating HUD utility for Windows" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
-                  </StackPanel>
-                </DockPanel>
+                <WrapPanel Margin="0,0,0,10">
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="Linux" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="Docker" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="GitHub Actions" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="Cloudflare" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="TypeScript" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="Python" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                  <Border Background="{DynamicResource CardAltBg}" CornerRadius="6" Padding="8,3" Margin="0,0,6,6"><TextBlock Text="React &amp; Electron" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                </WrapPanel>
 
                 <WrapPanel>
-                  <Button Style="{StaticResource GhostBtn}" Content="asepsayyad007.in" Tag="https://asepsayyad007.in/" Margin="0,0,8,6" Click="OpenUrl_Click"/>
-                  <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007" Margin="0,0,8,6" Click="OpenUrl_Click"/>
-                  <Button Style="{StaticResource GhostBtn}" Content="LinkedIn" Tag="https://linkedin.com/in/asepsayyad" Margin="0,0,8,6" Click="OpenUrl_Click"/>
-                  <Button Style="{StaticResource GhostBtn}" Content="DEV Community" Tag="https://dev.to/asepsayyad007" Margin="0,0,8,6" Click="OpenUrl_Click"/>
-                  <Button Style="{StaticResource GhostBtn}" Content="Medium" Tag="https://asepsayyad007.medium.com" Margin="0,0,0,6" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="LinkedIn" Tag="https://linkedin.com/in/asepsayyad" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="DEV Community" Tag="https://dev.to/asepsayyad007" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                  <Button Style="{StaticResource GhostBtn}" Content="Medium" Tag="https://asepsayyad007.medium.com" Click="OpenUrl_Click"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
 
+            <!-- Top 2 Projects Side-by-Side -->
+            <TextBlock Text="Top Projects" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="2,2,0,8"/>
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+
+              <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                    <Border Width="44" Height="44" CornerRadius="10" Background="#1AFF7733" BorderBrush="#35FF7733" BorderThickness="1" Padding="6" Margin="0,0,12,0">
+                      <Image Source="Assets/airoshare-icon.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="AiroShare" FontSize="14.5" FontWeight="Bold"/>
+                      <TextBlock Text="Home Media &amp; File Server" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Text="Stream movies, music, and files locally over Wi-Fi to Smart TVs, VLC, and mobile devices with zero cloud."
+                             FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                  <WrapPanel>
+                    <Button Style="{StaticResource PrimaryBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/search?query=AiroShare" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                    <Button Style="{StaticResource GhostBtn}" Content="Website" Tag="https://airoshare.bootstrapx007.online/" Margin="0,0,8,0" Click="OpenUrl_Click"/>
+                    <Button Style="{StaticResource GhostBtn}" Content="GitHub" Tag="https://github.com/asepsayyad007/AiroShare" Click="OpenUrl_Click"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                    <Border Width="44" Height="44" CornerRadius="10" Background="{DynamicResource CardAltBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="4" Margin="0,0,12,0">
+                      <Image Source="Assets/airospeedmonitor-icon.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="AiroSpeedMonitor" FontSize="14.5" FontWeight="Bold"/>
+                      <TextBlock Text="Windows Network &amp; System HUD" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Text="Real-time network bandwidth telemetry, floating desktop speed widget, and hardware diagnostics for Windows 10/11."
+                             FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                  <WrapPanel>
+                    <Button Style="{StaticResource PrimaryBtn}" Content="Microsoft Store" Tag="https://apps.microsoft.com/detail/9P9LR6P69D8N" Click="OpenUrl_Click"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- License Footer -->
             <Border Style="{StaticResource Card}">
-              <StackPanel>
-                <TextBlock Text="Open-Source &amp; License" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                <TextBlock Text="Released under GNU General Public License v3.0 (GPL-3.0). Built with open-source components adapted from TwinDesk, UxPlay, NekoDrop, winawdl, and OpenDrop."
-                           FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-              </StackPanel>
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="GPL-3.0" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                <TextBlock Text="Open-source components adapted from TwinDesk, UxPlay, NekoDrop, winawdl, and OpenDrop."
+                           FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              </DockPanel>
             </Border>
           </StackPanel>
         </Grid>

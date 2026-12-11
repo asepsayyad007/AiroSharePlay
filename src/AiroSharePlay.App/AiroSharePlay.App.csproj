@@ -21,5 +21,8 @@
     <Resource Include="Assets\airoshareplay.ico" />
     <Resource Include="Assets\airoshareplay.png" />
     <Resource Include="Assets\airoshareplay.svg" />
+    <Resource Include="Assets\developer-profile.png" />
+    <Resource Include="Assets\airoshare-icon.png" />
+    <Resource Include="Assets\airospeedmonitor-icon.png" />
   </ItemGroup>
 </Project>
