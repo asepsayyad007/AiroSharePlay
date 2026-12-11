@@ -172,6 +172,7 @@ class ViewerServer:
                 sock = self.connection
                 try:
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1048576)
                 except OSError:
                     pass
                 sock.settimeout(None)
@@ -272,12 +273,18 @@ class ViewerServer:
             self._broadcast_raw(wire)
 
     def send_video_frame(self, key: bool, data: bytes) -> None:
-        pkt = bytes((0x02, 1 if key else 0)) + data
-        frame = _ws_frame(0x2, pkt)
+        n = 2 + len(data)
+        if n < 126:
+            hdr = bytes((0x82, n, 0x02, 1 if key else 0))
+        elif n < 65536:
+            hdr = struct.pack(">BBHBB", 0x82, 126, n, 0x02, 1 if key else 0)
+        else:
+            hdr = struct.pack(">BBQBB", 0x82, 127, n, 0x02, 1 if key else 0)
+        frame = hdr + data
         with self._tx_lock:
             if key:
                 self._gop_frames = [frame]
-            elif self._gop_frames and len(self._gop_frames) < 240:
+            elif self._gop_frames and len(self._gop_frames) < 120:
                 self._gop_frames.append(frame)
             self._broadcast_raw(frame)
 

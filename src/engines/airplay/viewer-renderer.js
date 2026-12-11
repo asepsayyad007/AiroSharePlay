@@ -197,7 +197,11 @@ function makeDecoder() {
     },
     error: (e) => { console.warn('[airplay] decoder', e && e.message); dec = null; needKey = true; },
   });
-  dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
+  try {
+    dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' });
+  } catch (_) {
+    dec.configure({ codec: cfg.codec, description: cfg.avcC, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
+  }
   needKey = true;
 }
 
@@ -273,7 +277,8 @@ function connect() {
       const key = buf[1] === 1;
       if (needKey && !key) return;
       needKey = false;
-      if (dec.decodeQueueSize > 60 && !key) { needKey = true; return; }
+      const qLimit = frameSeq < 90 ? 60 : 8;
+      if (dec.decodeQueueSize > qLimit && !key) { needKey = true; return; }
       try {
         dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: (frameSeq++) * 16667, data: buf.subarray(2) }));
       } catch (_) { needKey = true; }

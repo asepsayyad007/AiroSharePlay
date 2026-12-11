@@ -139,21 +139,94 @@ def _make_enc_block(rk: tuple[int, ...]):
     return enc
 
 
+import ctypes
+import ctypes.util
+import glob
+import os
+import struct
+import sys
+
+
+def _load_libcrypto():
+    candidates = []
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    for pat in ("libcrypto*.dll", "libcrypto*.so*", "libcrypto*.dylib"):
+        candidates.extend(glob.glob(os.path.join(exe_dir, pat)))
+        candidates.extend(glob.glob(os.path.join(exe_dir, "DLLs", pat)))
+    found = ctypes.util.find_library("crypto")
+    if found:
+        candidates.append(found)
+    for path in candidates:
+        try:
+            lib = ctypes.CDLL(path)
+            lib.EVP_CIPHER_CTX_new.restype = ctypes.c_void_p
+            lib.EVP_CIPHER_CTX_free.argtypes = [ctypes.c_void_p]
+            lib.EVP_aes_128_ctr.restype = ctypes.c_void_p
+            lib.EVP_aes_128_cbc.restype = ctypes.c_void_p
+            lib.EVP_CIPHER_CTX_set_padding.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            lib.EVP_CIPHER_CTX_set_padding.restype = ctypes.c_int
+            lib.EVP_DecryptInit_ex.argtypes = [
+                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p
+            ]
+            lib.EVP_DecryptInit_ex.restype = ctypes.c_int
+            lib.EVP_DecryptUpdate.argtypes = [
+                ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int), ctypes.c_char_p, ctypes.c_int
+            ]
+            lib.EVP_DecryptUpdate.restype = ctypes.c_int
+            return lib
+        except OSError:
+            continue
+    return None
+
+
+_LIBCRYPTO = _load_libcrypto()
+_EVP_CTR = _LIBCRYPTO.EVP_aes_128_ctr() if _LIBCRYPTO else None
+_EVP_CBC = _LIBCRYPTO.EVP_aes_128_cbc() if _LIBCRYPTO else None
+
+
 class Aes128Ctr:
-    """Streaming AES-128-CTR cipher matching OpenSSL / Node crypto aes-128-ctr."""
+    """Streaming AES-128-CTR cipher (native OpenSSL AES-NI via libcrypto when available, else pure Python)."""
 
     def __init__(self, key: bytes, iv: bytes):
         if len(iv) != 16:
             raise ValueError("AES-128-CTR requires a 16-byte IV")
+        self._ctx = None
+        if _LIBCRYPTO and _EVP_CTR:
+            ctx = _LIBCRYPTO.EVP_CIPHER_CTX_new()
+            if ctx and _LIBCRYPTO.EVP_DecryptInit_ex(ctx, _EVP_CTR, None, key, iv) == 1:
+                self._ctx = ctx
+                self._buf = ctypes.create_string_buffer(65536)
+                self._buf_len = 65536
+                self._out_len = ctypes.c_int()
+                return
+            if ctx:
+                _LIBCRYPTO.EVP_CIPHER_CTX_free(ctx)
         rk = _expand_enc_key(key)
         self._enc = _make_enc_block(rk)
         self._c0, self._c1, self._c2, self._c3 = _U4.unpack(iv)
         self._rem = b""
 
+    def __del__(self):
+        ctx = getattr(self, "_ctx", None)
+        if ctx and _LIBCRYPTO:
+            try:
+                _LIBCRYPTO.EVP_CIPHER_CTX_free(ctx)
+            except Exception:
+                pass
+            self._ctx = None
+
     def update(self, data: bytes) -> bytes:
         n = len(data)
         if n == 0:
             return b""
+        ctx = self._ctx
+        if ctx:
+            if n + 16 > self._buf_len:
+                new_sz = n + 4096
+                self._buf = ctypes.create_string_buffer(new_sz)
+                self._buf_len = new_sz
+            if _LIBCRYPTO.EVP_DecryptUpdate(ctx, self._buf, ctypes.byref(self._out_len), data, n) == 1:
+                return ctypes.string_at(self._buf, self._out_len.value)
         rem = self._rem
         if len(rem) >= n:
             ks = rem[:n]
@@ -191,6 +264,19 @@ def aes128_cbc_decrypt_nopad(key: bytes, iv: bytes, data: bytes) -> bytes:
     whole = len(data) & ~15
     if whole == 0:
         return data
+    if _LIBCRYPTO and _EVP_CBC:
+        ctx = _LIBCRYPTO.EVP_CIPHER_CTX_new()
+        if ctx:
+            try:
+                if _LIBCRYPTO.EVP_DecryptInit_ex(ctx, _EVP_CBC, None, key, iv) == 1:
+                    _LIBCRYPTO.EVP_CIPHER_CTX_set_padding(ctx, 0)
+                    out = ctypes.create_string_buffer(whole + 16)
+                    out_len = ctypes.c_int()
+                    if _LIBCRYPTO.EVP_DecryptUpdate(ctx, out, ctypes.byref(out_len), data[:whole], whole) == 1:
+                        dec = ctypes.string_at(out, out_len.value)
+                        return dec + data[whole:] if whole < len(data) else dec
+            finally:
+                _LIBCRYPTO.EVP_CIPHER_CTX_free(ctx)
     dk = _expand_dec_key(key)
     d0, d1, d2, d3, si = _D0, _D1, _D2, _D3, _INV_SBOX
     unpack_from = _U4.unpack_from

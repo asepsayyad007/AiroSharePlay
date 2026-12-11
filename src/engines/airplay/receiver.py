@@ -533,17 +533,19 @@ class Session:
                 self._mirror_conn = c
                 try:
                     c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1048576)
                 except OSError:
                     pass
                 threading.Thread(target=mirror_read, args=(c,), name=f"airplay-mirror-{self.id}", daemon=True).start()
 
         def mirror_read(c: socket.socket):
             buf = bytearray()
+            pos = 0
             c.settimeout(0.5)
             try:
                 while not self.closed and self._mirror_conn is c:
                     try:
-                        d = c.recv(131072)
+                        d = c.recv(262144)
                     except socket.timeout:
                         continue
                     except OSError:
@@ -551,16 +553,20 @@ class Session:
                     if not d:
                         break
                     buf.extend(d)
-                    while len(buf) >= 128:
-                        size = struct.unpack_from("<I", buf, 0)[0]
+                    avail = len(buf)
+                    while avail - pos >= 128:
+                        size = struct.unpack_from("<I", buf, pos)[0]
                         if size > (32 << 20):
                             return
-                        if len(buf) < 128 + size:
+                        if avail - pos < 128 + size:
                             break
-                        head = bytes(buf[:128])
-                        payload = bytes(buf[128:128 + size])
-                        del buf[:128 + size]
+                        head = bytes(memoryview(buf)[pos:pos + 128])
+                        payload = bytes(memoryview(buf)[pos + 128:pos + 128 + size])
+                        pos += 128 + size
                         self._packet(head, payload, ctr)
+                    if pos >= 65536 or pos == avail:
+                        del buf[:pos]
+                        pos = 0
             finally:
                 try:
                     c.close()
