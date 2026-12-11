@@ -4,14 +4,14 @@ $root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'build.ps1') -Configuration Release
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "Running AiroSharePlay.Tests..."
-dotnet run --project (Join-Path $root 'tests\AiroSharePlay.Tests\AiroSharePlay.Tests.csproj') -c Release --no-build --nologo
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-Write-Host "Running AirPlay bridge selftest + GOP replay test..."
+Write-Host "Running AirPlay bridge selftest (warms bundled Python)..."
 $py = Join-Path $root 'dist\python\python.exe'
 if (-not (Test-Path $py)) { $py = "python" }
 & $py -I -X utf8 -u (Join-Path $root 'dist\engines\airplay\airplay-bridge.py') --selftest
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "Running AiroSharePlay.Tests..."
+dotnet run --project (Join-Path $root 'tests\AiroSharePlay.Tests\AiroSharePlay.Tests.csproj') -c Release --no-build --nologo
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Running AiroSharePlayService self-test..."

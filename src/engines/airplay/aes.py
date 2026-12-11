@@ -147,35 +147,41 @@ import struct
 import sys
 
 
+def _try_open_libcrypto(path: str):
+    try:
+        lib = ctypes.CDLL(path)
+        lib.EVP_CIPHER_CTX_new.restype = ctypes.c_void_p
+        lib.EVP_CIPHER_CTX_free.argtypes = [ctypes.c_void_p]
+        lib.EVP_aes_128_ctr.restype = ctypes.c_void_p
+        lib.EVP_aes_128_cbc.restype = ctypes.c_void_p
+        lib.EVP_CIPHER_CTX_set_padding.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.EVP_CIPHER_CTX_set_padding.restype = ctypes.c_int
+        lib.EVP_DecryptInit_ex.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p
+        ]
+        lib.EVP_DecryptInit_ex.restype = ctypes.c_int
+        lib.EVP_DecryptUpdate.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int), ctypes.c_char_p, ctypes.c_int
+        ]
+        lib.EVP_DecryptUpdate.restype = ctypes.c_int
+        return lib
+    except OSError:
+        return None
+
+
 def _load_libcrypto():
     candidates = []
     exe_dir = os.path.dirname(os.path.abspath(sys.executable))
     for pat in ("libcrypto*.dll", "libcrypto*.so*", "libcrypto*.dylib"):
         candidates.extend(glob.glob(os.path.join(exe_dir, pat)))
         candidates.extend(glob.glob(os.path.join(exe_dir, "DLLs", pat)))
+    for path in candidates:
+        lib = _try_open_libcrypto(path)
+        if lib:
+            return lib
     found = ctypes.util.find_library("crypto")
     if found:
-        candidates.append(found)
-    for path in candidates:
-        try:
-            lib = ctypes.CDLL(path)
-            lib.EVP_CIPHER_CTX_new.restype = ctypes.c_void_p
-            lib.EVP_CIPHER_CTX_free.argtypes = [ctypes.c_void_p]
-            lib.EVP_aes_128_ctr.restype = ctypes.c_void_p
-            lib.EVP_aes_128_cbc.restype = ctypes.c_void_p
-            lib.EVP_CIPHER_CTX_set_padding.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            lib.EVP_CIPHER_CTX_set_padding.restype = ctypes.c_int
-            lib.EVP_DecryptInit_ex.argtypes = [
-                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p
-            ]
-            lib.EVP_DecryptInit_ex.restype = ctypes.c_int
-            lib.EVP_DecryptUpdate.argtypes = [
-                ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int), ctypes.c_char_p, ctypes.c_int
-            ]
-            lib.EVP_DecryptUpdate.restype = ctypes.c_int
-            return lib
-        except OSError:
-            continue
+        return _try_open_libcrypto(found)
     return None
 
 

@@ -1,0 +1,37 @@
+* text=auto
+*.sh text eol=lf
+
+*.cs text
+*.xaml text
+*.csproj text
+*.sln text
+*.props text
+*.py text
+*.ps1 text
+*.md text
+*.yml text
+*.yaml text
+*.html text
+*.js text
+*.css text
+*.json text
+*.svg text
+*.inf text
+*.txt text
+*._pth text
+
+*.exe binary
+*.dll binary
+*.pyd binary
+*.zip binary
+*.bin binary
+*.ucode binary
+*.pnvm binary
+*.cat binary
+*.sys binary
+*.cer binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.pfx binary
+*.lib binary

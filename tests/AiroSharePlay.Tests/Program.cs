@@ -51,9 +51,12 @@ Check(RuntimeLocator.FindAirPlayBridge() is not null, "RuntimeLocator finds airp
 
 using (var ap = new AirPlayEngine())
 {
-    var readyTcs = new TaskCompletionSource<string>();
-    var openTcs = new TaskCompletionSource<(string url, string name, bool mirroring)>();
-    var endTcs = new TaskCompletionSource<bool>();
+    var logs = new List<string>();
+    var readyTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var openTcs = new TaskCompletionSource<(string url, string name, bool mirroring)>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var endTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    ap.Log += msg => { lock (logs) logs.Add(msg); };
+    ap.ReceiverError += msg => readyTcs.TrySetException(new InvalidOperationException($"AirPlayReceiverError: {msg}"));
     ap.Ready += u => readyTcs.TrySetResult(u);
     ap.SessionOpened += (u, n, m) => openTcs.TrySetResult((u, n, m));
     ap.SessionEnded += () => endTcs.TrySetResult(true);
@@ -66,7 +69,18 @@ using (var ap = new AirPlayEngine())
         AirPlayPort = 17500,
     });
 
-    var readyUrl = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(8));
+    string readyUrl;
+    try
+    {
+        readyUrl = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+    catch (Exception ex)
+    {
+        string dump;
+        lock (logs) dump = string.Join(Environment.NewLine, logs);
+        Console.Error.WriteLine($"FAIL: AirPlayEngine did not become ready: {ex.Message}\nLogs:\n{dump}");
+        throw;
+    }
     Check(readyUrl.Contains("127.0.0.1:") && readyUrl.Contains("standalone=1"), $"AirPlayEngine Ready ({readyUrl})");
 
     // Drive RTSP handshake + TEARDOWN using bundled Python
@@ -108,8 +122,21 @@ s.close()
     File.WriteAllText(pyFile, script);
     try
     {
-        var p = Process.Start(new ProcessStartInfo(pyExe, $"-u \"{pyFile}\"") { UseShellExecute = false, CreateNoWindow = true })!;
-        await p.WaitForExitAsync();
+        var psi = new ProcessStartInfo(pyExe, $"-I -X utf8 -u \"{pyFile}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var p = Process.Start(psi)!;
+        var outTask = p.StandardOutput.ReadToEndAsync();
+        var errTask = p.StandardError.ReadToEndAsync();
+        await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        var pOut = await outTask;
+        var pErr = await errTask;
+        if (p.ExitCode != 0)
+            Console.Error.WriteLine($"[RTSP test exit={p.ExitCode}] stdout={pOut} stderr={pErr}");
         Check(p.ExitCode == 0, "RTSP fp-setup / SETUP / TEARDOWN protocol handshake");
     }
     finally
@@ -117,9 +144,9 @@ s.close()
         try { File.Delete(pyFile); } catch (Exception) { }
     }
 
-    var opened = await openTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    var opened = await openTcs.Task.WaitAsync(TimeSpan.FromSeconds(15));
     Check(opened.name == "UnitTest iPhone" && opened.mirroring, "AirPlayEngine SessionOpened");
-    var ended = await endTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    var ended = await endTcs.Task.WaitAsync(TimeSpan.FromSeconds(15));
     Check(ended, "AirPlayEngine SessionEnded on TEARDOWN");
 }
 

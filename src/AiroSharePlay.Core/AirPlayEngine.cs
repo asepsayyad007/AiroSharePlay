@@ -90,13 +90,19 @@ public sealed class AirPlayEngine : IDisposable
 
             _process = proc;
             _configKey = key;
+            proc.EnableRaisingEvents = true;
 
+            bool readySeen = false;
             proc.OutputDataReceived += (_, e) =>
             {
                 if (!ReferenceEquals(_process, proc) || string.IsNullOrWhiteSpace(e.Data)) return;
                 try
                 {
-                    if (JsonNode.Parse(e.Data) is JsonObject o) HandleEvent(o);
+                    if (JsonNode.Parse(e.Data) is JsonObject o)
+                    {
+                        if ((string?)o["event"] == "airplay_ready") readySeen = true;
+                        HandleEvent(o);
+                    }
                 }
                 catch (System.Text.Json.JsonException) { }
             };
@@ -109,6 +115,12 @@ public sealed class AirPlayEngine : IDisposable
                 if (ReferenceEquals(_process, proc))
                 {
                     ActiveDeviceName = null;
+                    if (!readySeen)
+                    {
+                        int code = 0;
+                        try { code = proc.ExitCode; } catch { }
+                        ReceiverError?.Invoke($"AirPlay bridge exited before ready (exit code {code}).");
+                    }
                     SessionEnded?.Invoke();
                 }
             };
