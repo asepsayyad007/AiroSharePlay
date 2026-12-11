@@ -127,7 +127,17 @@ public static class ServiceSetup
     static string ResolveAndStageServiceDir(string sourceDir)
     {
         var staged = Path.GetFullPath(ProgramDataServiceDir).TrimEnd(Path.DirectorySeparatorChar);
-        if (IsInsideProgramFiles(sourceDir) || sourceDir.Equals(staged, StringComparison.OrdinalIgnoreCase))
+        if (IsInsideProgramFiles(sourceDir))
+        {
+            try
+            {
+                var oldStaged = Path.GetFullPath(ProgramDataServiceDir);
+                if (Directory.Exists(oldStaged)) Directory.Delete(oldStaged, true);
+            }
+            catch { }
+            return sourceDir;
+        }
+        if (sourceDir.Equals(staged, StringComparison.OrdinalIgnoreCase))
             return sourceDir;
 
         var stagingTmp = staged;
@@ -523,10 +533,12 @@ public static class ServiceSetup
         RunSc("stop AiroSharePlayService");
         RunSc("stop NekoDropService");
         WaitForProcessExit("AiroSharePlayService", 4000);
+        int selfPid = Environment.ProcessId;
         foreach (var name in new[] { "AiroSharePlayService", "awdld", "nekodrop-radio", "nekodrop-radio-mt", "nekodrop-radio-mtk", "nekodrop-radio-rtl", "nekodrop-radio-rtw89" })
         {
             foreach (var p in Process.GetProcessesByName(name))
             {
+                if (p.Id == selfPid) continue;
                 try { p.Kill(); p.WaitForExit(3000); } catch { }
             }
         }
@@ -534,10 +546,11 @@ public static class ServiceSetup
 
     static void WaitForProcessExit(string name, int timeoutMs)
     {
+        int selfPid = Environment.ProcessId;
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < timeoutMs)
         {
-            if (Process.GetProcessesByName(name).Length == 0) return;
+            if (!Process.GetProcessesByName(name).Any(p => p.Id != selfPid)) return;
             Thread.Sleep(200);
         }
     }
