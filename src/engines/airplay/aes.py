@@ -257,6 +257,52 @@ class Aes128Ctr:
         return (int.from_bytes(data, "big") ^ int.from_bytes(ks, "big")).to_bytes(n, "big")
 
 
+class Aes128CbcDecryptor:
+    """Reusable AES-128-CBC (no padding) decryptor for high-rate audio RTP packets."""
+
+    def __init__(self, key: bytes, iv: bytes):
+        if len(key) != 16 or len(iv) != 16:
+            raise ValueError("AES-128-CBC requires a 16-byte key and IV")
+        self._key = key
+        self._iv = iv
+        self._ctx = None
+        if _LIBCRYPTO and _EVP_CBC:
+            ctx = _LIBCRYPTO.EVP_CIPHER_CTX_new()
+            if ctx and _LIBCRYPTO.EVP_DecryptInit_ex(ctx, _EVP_CBC, None, key, iv) == 1:
+                _LIBCRYPTO.EVP_CIPHER_CTX_set_padding(ctx, 0)
+                self._ctx = ctx
+                self._buf_len = 4096
+                self._buf = ctypes.create_string_buffer(self._buf_len)
+                self._out_len = ctypes.c_int()
+                return
+            if ctx:
+                _LIBCRYPTO.EVP_CIPHER_CTX_free(ctx)
+
+    def __del__(self):
+        ctx = getattr(self, "_ctx", None)
+        if ctx and _LIBCRYPTO:
+            try:
+                _LIBCRYPTO.EVP_CIPHER_CTX_free(ctx)
+            except Exception:
+                pass
+            self._ctx = None
+
+    def decrypt(self, data: bytes) -> bytes:
+        whole = len(data) & ~15
+        if whole == 0:
+            return data
+        ctx = self._ctx
+        if ctx:
+            if whole + 16 > self._buf_len:
+                self._buf_len = whole + 256
+                self._buf = ctypes.create_string_buffer(self._buf_len)
+            if (_LIBCRYPTO.EVP_DecryptInit_ex(ctx, None, None, None, self._iv) == 1 and
+                    _LIBCRYPTO.EVP_DecryptUpdate(ctx, self._buf, ctypes.byref(self._out_len), data, whole) == 1):
+                dec = ctypes.string_at(self._buf, self._out_len.value)
+                return dec + data[whole:] if whole < len(data) else dec
+        return aes128_cbc_decrypt_nopad(self._key, self._iv, data)
+
+
 def aes128_cbc_decrypt_nopad(key: bytes, iv: bytes, data: bytes) -> bytes:
     """Decrypt whole 16-byte blocks with AES-128-CBC (no padding) and leave any trailing partial bytes plain."""
     if len(iv) != 16:

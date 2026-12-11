@@ -14,7 +14,7 @@ import uuid
 
 import bplist
 from advertise import Advertiser, txt_data
-from aes import Aes128Ctr, aes128_cbc_decrypt_nopad
+from aes import Aes128Ctr, Aes128CbcDecryptor, aes128_cbc_decrypt_nopad
 from ed_x25519 import (
     ed25519_keygen,
     ed25519_sign,
@@ -602,6 +602,8 @@ class Session:
         self._audio_data = data_s
         self._audio_ctrl = ctrl_s
 
+        cbc = Aes128CbcDecryptor(self.key, self.iv)
+
         def data_loop():
             while not self.closed and self._audio_data is data_s:
                 try:
@@ -612,8 +614,7 @@ class Session:
                     break
                 if rinfo[0].replace("::ffff:", "") != self.ip or len(m) <= 12 or (m[1] & 0x7F) != 0x60:
                     continue
-                enc = m[12:]
-                plain = aes128_cbc_decrypt_nopad(self.key, self.iv, enc)
+                plain = cbc.decrypt(m[12:])
                 seq, ts = struct.unpack_from(">HI", m, 2)
                 self.rx._emit("audio", {"ct": ct, "spf": spf, "data": plain, "seq": seq, "ts": ts})
 

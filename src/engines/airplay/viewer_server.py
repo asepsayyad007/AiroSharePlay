@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import socket
 import struct
 import threading
@@ -74,24 +75,59 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes | None:
 class _WsClient:
     def __init__(self, sock: socket.socket):
         self.sock = sock
-        self.lock = threading.Lock()
         self.closed = False
+        self._q: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
+        self._tx = threading.Thread(target=self._write_loop, name="airplay-ws-tx", daemon=True)
+        self._tx.start()
+
+    def _write_loop(self) -> None:
+        q_get = self._q.get
+        q_get_nowait = self._q.get_nowait
+        sock = self.sock
+        try:
+            while not self.closed:
+                first = q_get()
+                if first is None or self.closed:
+                    break
+                # Coalesce any immediately queued frames into one sendall call
+                try:
+                    second = q_get_nowait()
+                except queue.Empty:
+                    sock.sendall(first)
+                    continue
+                if second is None:
+                    sock.sendall(first)
+                    break
+                chunks = [first, second]
+                while len(chunks) < 32:
+                    try:
+                        nxt = q_get_nowait()
+                    except queue.Empty:
+                        break
+                    if nxt is None:
+                        sock.sendall(b"".join(chunks))
+                        return
+                    chunks.append(nxt)
+                sock.sendall(b"".join(chunks))
+        except OSError:
+            pass
+        finally:
+            self.close()
 
     def send_raw(self, frame: bytes) -> bool:
         if self.closed:
             return False
-        with self.lock:
-            try:
-                self.sock.sendall(frame)
-                return True
-            except OSError:
-                self.closed = True
-                return False
+        self._q.put(frame)
+        return True
 
     def close(self) -> None:
         if self.closed:
             return
         self.closed = True
+        try:
+            self._q.put(None)
+        except Exception:
+            pass
         try:
             self.sock.close()
         except OSError:

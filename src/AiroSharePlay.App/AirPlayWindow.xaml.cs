@@ -159,14 +159,22 @@ public partial class AirPlayWindow : Window
             var proc = GetProcAddress(_webviewModule, "CreateWebViewEnvironmentWithOptionsInternal");
             if (proc == IntPtr.Zero) throw new EntryPointNotFoundException("CreateWebViewEnvironmentWithOptionsInternal");
 
-            var existingArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
-            if (!existingArgs.Contains("--autoplay-policy=", StringComparison.OrdinalIgnoreCase))
+            var requiredFlags = new[]
             {
-                Environment.SetEnvironmentVariable(
-                    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                    string.IsNullOrWhiteSpace(existingArgs)
-                        ? "--autoplay-policy=no-user-gesture-required"
-                        : existingArgs + " --autoplay-policy=no-user-gesture-required");
+                "--autoplay-policy=no-user-gesture-required",
+                "--disable-background-timer-throttling",
+                "--disable-renderer-backgrounding",
+                "--disable-backgrounding-occluded-windows",
+                "--disable-features=CalculateNativeWinOcclusion",
+            };
+            var existingArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
+            var missing = requiredFlags.Where(f => !existingArgs.Contains(f.Split('=')[0], StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (missing.Length > 0)
+            {
+                var merged = string.IsNullOrWhiteSpace(existingArgs)
+                    ? string.Join(" ", missing)
+                    : existingArgs + " " + string.Join(" ", missing);
+                Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", merged);
             }
 
             var userData = Path.Combine(AppLogger.DataDir, "webview2");
