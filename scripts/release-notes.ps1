@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($OutFile)) {
     $OutFile = Join-Path $root 'release\RELEASE_NOTES.md'
 }
 
-$changelog = (Get-Content -LiteralPath (Join-Path $root 'CHANGELOG.md') -Raw).Replace("`r`n", "`n")
+$changelog = (Get-Content -LiteralPath (Join-Path $root 'CHANGELOG.md') -Raw -Encoding UTF8).Replace("`r`n", "`n")
 $escaped = [regex]::Escape($tag)
 $m = [regex]::Match($changelog, "(?ms)^## $escaped\s*\n(.*?)(?=^## v|\z)")
 $section = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "Release $tag of **AiroSharePlay**." }
