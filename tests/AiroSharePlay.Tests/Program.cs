@@ -431,9 +431,28 @@ try
     var stateJson = await http.GetStringAsync($"{baseUri}/api/state?t={cs.ClipboardToken}");
     var portalHtml = await http.GetStringAsync($"{baseUri}/?t={cs.ClipboardToken}");
     var trav = await http.GetAsync($"{baseUri}/api/item/nothex?t={cs.ClipboardToken}");
-    Check(stateJson.Contains("asep-studio-pc-airo.local") && portalHtml.Contains("Send to PC") &&
-          portalHtml.Contains("Copy from PC") && trav.StatusCode == HttpStatusCode.NotFound,
-        "ClipboardServer serves companion portal, /api/state & blocks non-hex item IDs");
+    Check(stateJson.Contains("asep-studio-pc-airo.local") &&
+          portalHtml.Contains("1-Minute iPhone Shortcuts Setup") &&
+          portalHtml.Contains("Copy My PC URL") &&
+          portalHtml.Contains("Send to PC") &&
+          portalHtml.Contains("Copy from PC") &&
+          trav.StatusCode == HttpStatusCode.NotFound,
+        "ClipboardServer serves beginner companion portal, /api/state & blocks non-hex item IDs");
+
+    var sendScFile = RuntimeLocator.FindShortcutFile(ClipboardServer.SendShortcutFileName);
+    var copyScFile = RuntimeLocator.FindShortcutFile(ClipboardServer.CopyShortcutFileName);
+    Check(RuntimeLocator.FindShortcutsDir() is not null && sendScFile is not null && copyScFile is not null,
+        "RuntimeLocator finds bundled Apple-signed .shortcut files");
+
+    var dlSendRes = await http.GetAsync($"{baseUri}/shortcuts/send-to-pc.shortcut?t={cs.ClipboardToken}");
+    var dlCopyRes = await http.GetAsync($"{baseUri}/shortcuts/copy-from-pc.shortcut?t={cs.ClipboardToken}");
+    var dlSendBytes = await dlSendRes.Content.ReadAsByteArrayAsync();
+    var dlCopyBytes = await dlCopyRes.Content.ReadAsByteArrayAsync();
+    Check(dlSendRes.StatusCode == HttpStatusCode.OK &&
+          dlCopyRes.StatusCode == HttpStatusCode.OK &&
+          dlSendBytes.Length > 1000 && dlSendBytes.AsSpan(0, 4).SequenceEqual("AEA1"u8) &&
+          dlCopyBytes.Length > 1000 && dlCopyBytes.AsSpan(0, 4).SequenceEqual("AEA1"u8),
+        "ClipboardServer serves Apple-signed AEA1 .shortcut downloads at /shortcuts/*.shortcut");
 }
 finally
 {

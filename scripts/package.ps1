@@ -67,6 +67,20 @@ foreach ($doc in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.
     Copy-Item -LiteralPath (Join-Path $root $doc) -Destination (Join-Path $stageDir $doc) -Force
 }
 
+$scSrc = Join-Path $root 'shortcuts'
+if (Test-Path $scSrc) {
+    $scDst = Join-Path $stageDir 'shortcuts'
+    New-Item -ItemType Directory -Force $scDst | Out-Null
+    Copy-Item -Path (Join-Path $scSrc '*.shortcut') -Destination $scDst -Force -ErrorAction SilentlyContinue
+}
+
+$docsSrc = Join-Path $root 'docs'
+if (Test-Path $docsSrc) {
+    $docsDst = Join-Path $stageDir 'docs'
+    New-Item -ItemType Directory -Force $docsDst | Out-Null
+    Copy-Item -Path (Join-Path $docsSrc '*.md') -Destination $docsDst -Force -ErrorAction SilentlyContinue
+}
+
 Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
 
 function Build-StubExe {

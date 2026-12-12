@@ -37,4 +37,11 @@ foreach ($sub in @('python', 'pydeps', 'awdl', 'driver', 'radio', 'tap')) {
     }
 }
 
+$scSrc = Join-Path $root 'shortcuts'
+if (Test-Path $scSrc) {
+    $scDst = Join-Path $out 'shortcuts'
+    New-Item -ItemType Directory -Force $scDst | Out-Null
+    Copy-Item -Path (Join-Path $scSrc '*.shortcut') -Destination $scDst -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "Build staged in $out"

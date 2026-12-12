@@ -63,7 +63,7 @@ public partial class MainWindow : Window
                             ? "Waking AirDrop radio..."
                             : "AirDrop service offline — AirPlay ready");
         EmptyPeersHint.Text = hwOk
-            ? "Open AirDrop on your Apple device (Everyone for 10 Minutes) or drag files onto this window."
+            ? "1. On iPhone/Mac open Control Center → AirDrop → \"Everyone for 10 Minutes\".  2. Drag files here or use Share → AiroSharePlay on iPhone."
             : "AirDrop will not work on this PC's Wi-Fi hardware. Switch to AirPlay Mirror to stream your Apple device's screen and audio.";
         QuickAutoAcceptBtn.Content = _app.Settings.AirDropAutoAccept ? "Auto-Accept: On" : "Ask First";
         QuickAutoAcceptBtn.IsEnabled = hwOk;
@@ -135,7 +135,7 @@ public partial class MainWindow : Window
         {
             AirPlayHeroTitle.Text = _app.Settings.AirPlayEnabled ? "AirPlay Receiver Ready" : "AirPlay Receiver Paused";
             AirPlayHeroHint.Text = _app.Settings.AirPlayEnabled
-                ? $"On your iPhone, iPad, or Mac, open Screen Mirroring and choose \"{_app.Settings.DeviceName}\"."
+                ? $"1. Keep iPhone & PC on the same Wi-Fi.  2. Open Control Center → Screen Mirroring → tap \"{_app.Settings.DeviceName}\" (window & audio open automatically)."
                 : "Turn on the switch below to advertise AirPlay on Wi-Fi.";
             StopAirPlayBtn.Visibility = Visibility.Collapsed;
         }
@@ -240,6 +240,17 @@ public partial class MainWindow : Window
     public void SelectClipboardTab()
     {
         if (NavClipboard is not null) NavClipboard.IsChecked = true;
+    }
+
+    public void SelectSettingsTab()
+    {
+        if (NavSettings is not null) NavSettings.IsChecked = true;
+    }
+
+    public void ToggleManualShortcutDetails(bool show)
+    {
+        ManualShortcutDetailsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToggleManualStepsBtn.Content = show ? "Hide Advanced" : "Manual Build / Advanced";
     }
 
     void Nav_Checked(object sender, RoutedEventArgs e)
@@ -420,20 +431,25 @@ public partial class MainWindow : Window
         int port = running ? _app.ClipboardServer.Port : s.ClipboardPort;
         string mdns = $"{s.ClipboardMdnsHost}.local";
         ClipStatusText.Text = !s.ClipboardEnabled
-            ? "Wi-Fi Clipboard server is paused (enable in Settings)"
+            ? "Wi-Fi Clipboard Sync is paused (enable in Settings)"
             : running
-                ? $"Listening via mDNS: http://{mdns}:{port}"
+                ? $"Ready on Wi-Fi · Your iPhone connects to http://{mdns}:{port}"
                 : $"Could not listen on port {s.ClipboardPort} (check if another app uses this port)";
 
         var ips = MdnsResponder.GetLanIpv4Addresses();
-        var authMode = s.ClipboardRequireToken ? "Token Required" : "Direct LAN URL";
-        ClipLanFallbackText.Text = ips.Count > 0
-            ? $"LAN IP fallback: {string.Join(", ", ips.Take(2).Select(ip => $"http://{ip}:{port}"))} · {authMode} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}"
-            : $"{authMode} · Auto-Copy: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")}";
+        bool hasBundled = RuntimeLocator.FindShortcutFile(ClipboardServer.SendShortcutFileName) is not null &&
+                          RuntimeLocator.FindShortcutFile(ClipboardServer.CopyShortcutFileName) is not null;
+        var authMode = s.ClipboardRequireToken ? "PIN Required" : "No PIN (Permanent URL)";
+        ClipLanFallbackText.Text =
+            $"Bundled Shortcuts: {(hasBundled ? "Ready" : "Missing")} · Auto-Copy to PC: {(s.ClipboardAutoCopy ? "On" : "Off")} · Auto-Open Links: {(s.ClipboardAutoOpenLinks ? "On" : "Off")} · {authMode}";
+
+        ClipLanIpAdvancedText.Text = ips.Count > 0
+            ? $"LAN IP fallback (if a router blocks .local): {string.Join(", ", ips.Take(2).Select(ip => $"http://{ip}:{port}/clip"))} · Permanent host: http://{mdns}:{port}"
+            : $"Permanent host: http://{mdns}:{port}";
 
         var endpoint = ClipboardServer.FormatClipUrl(s, port);
         var portalUrl = ClipboardServer.FormatPortalUrl(s, port);
-        ClipEndpointPreview.Text = $"Shortcut URL: {endpoint}";
+        ClipEndpointPreview.Text = $"Your PC URL (paste once if iPhone asks on setup): {endpoint}";
 
         EmptyClipHistoryCard.Visibility = _app.ClipboardItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -521,6 +537,43 @@ public partial class MainWindow : Window
         int port = _app.ClipboardServer.IsRunning ? _app.ClipboardServer.Port : _app.Settings.ClipboardPort;
         var localUrl = ClipboardServer.FormatPortalUrl(_app.Settings, port, "127.0.0.1");
         Process.Start(new ProcessStartInfo(localUrl) { UseShellExecute = true });
+    }
+
+    void SendShortcutsViaAirDrop_Click(object sender, RoutedEventArgs e)
+    {
+        var sendPath = RuntimeLocator.FindShortcutFile(ClipboardServer.SendShortcutFileName);
+        var copyPath = RuntimeLocator.FindShortcutFile(ClipboardServer.CopyShortcutFileName);
+        if (sendPath is null || copyPath is null)
+        {
+            ShowClipFeedback("Bundled .shortcut files were not found in the shortcuts folder.");
+            return;
+        }
+        if (!_app.IsAirDropHardwareSupported)
+        {
+            ShowClipFeedback("AirDrop is unavailable on this Wi-Fi card — scan the QR code on iPhone or click Open Shortcuts Folder instead.");
+            return;
+        }
+        _stagedFiles.Clear();
+        StagePaths([sendPath, copyPath]);
+        NavNearby.IsChecked = true;
+        StagedHint.Text = "2 iPhone Shortcuts staged — set iPhone AirDrop to Everyone for 10 Minutes & click it below!";
+        ShowClipFeedback("2 bundled shortcuts staged on Nearby Drop — click your iPhone there to send.");
+    }
+
+    void OpenShortcutsFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = RuntimeLocator.FindShortcutsDir();
+        if (dir is null)
+        {
+            ShowClipFeedback("Bundled shortcuts folder was not found in the app directory.");
+            return;
+        }
+        Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+    }
+
+    void ToggleManualSteps_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleManualShortcutDetails(ManualShortcutDetailsPanel.Visibility != Visibility.Visible);
     }
 
     void ResetClipToken_Click(object sender, RoutedEventArgs e)

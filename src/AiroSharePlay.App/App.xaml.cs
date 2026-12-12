@@ -911,6 +911,11 @@ public partial class App : Application
         WifiCompatibility = Core.WifiCompatibility.Evaluate([new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Killer(R) Wi-Fi 6E AX1650i")]);
         mw.RefreshSettingsUi();
         mw.RefreshStatus();
+        mw.SelectClipboardTab();
+        mw.RefreshClipboardUi();
+        mw.ToggleManualShortcutDetails(true);
+        mw.UpdateLayout();
+        mw.SelectSettingsTab();
         Settings.ThemeMode = "Light";
         ApplyTheme();
         mw.UpdateLayout();

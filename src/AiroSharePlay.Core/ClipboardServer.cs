@@ -40,6 +40,8 @@ public sealed record ClipboardServerStatus(
 public sealed class ClipboardServer : IDisposable
 {
     public const int MaxPayloadBytes = 25 * 1024 * 1024;
+    public const string SendShortcutFileName = "Send to PC.shortcut";
+    public const string CopyShortcutFileName = "Copy from PC.shortcut";
     const int MaxHeaderBytes = 64 * 1024;
 
     readonly object _gate = new();
@@ -276,6 +278,19 @@ public sealed class ClipboardServer : IDisposable
                 {
                     var html = BuildCompanionHtml();
                     await WriteTextResponseAsync(stream, 200, "OK", html, "text/html; charset=utf-8");
+                    return;
+                }
+
+                if ((method is "GET" or "HEAD") && TryResolveBundledShortcut(path) is { } shortcutAsset)
+                {
+                    var bytes = await File.ReadAllBytesAsync(shortcutAsset.FullPath, token);
+                    var extra = new List<(string, string)>
+                    {
+                        ("Cache-Control", "no-store"),
+                        ("Content-Disposition", $"attachment; filename=\"{shortcutAsset.FileName}\""),
+                    };
+                    await WriteResponseAsync(stream, 200, "OK", bytes, "application/octet-stream",
+                        extraHeaders: extra, headOnly: method == "HEAD");
                     return;
                 }
 
@@ -878,6 +893,19 @@ public sealed class ClipboardServer : IDisposable
         await stream.FlushAsync();
     }
 
+    public static (string FileName, string FullPath)? TryResolveBundledShortcut(string path)
+    {
+        var fileName = path.ToLowerInvariant() switch
+        {
+            "/shortcuts/send-to-pc.shortcut" or "/shortcuts/sendtopc.shortcut" => SendShortcutFileName,
+            "/shortcuts/copy-from-pc.shortcut" or "/shortcuts/copyfrompc.shortcut" => CopyShortcutFileName,
+            _ => null
+        };
+        if (fileName is null) return null;
+        var fullPath = RuntimeLocator.FindShortcutFile(fileName);
+        return fullPath is not null && File.Exists(fullPath) ? (fileName, fullPath) : null;
+    }
+
     string BuildCompanionHtml()
     {
         var st = Status();
@@ -885,12 +913,21 @@ public sealed class ClipboardServer : IDisposable
         var clipUrl = $"http://{st.MdnsHost}.local:{st.Port}/clip{qSuffix}";
         var tokJs = JsonSerializer.Serialize(st.RequireToken ? st.Token : "");
         var hostUrlJs = JsonSerializer.Serialize(clipUrl);
+
+        var hasBundledSend = RuntimeLocator.FindShortcutFile(SendShortcutFileName) is not null;
+        var hasBundledCopy = RuntimeLocator.FindShortcutFile(CopyShortcutFileName) is not null;
+        var bundledBtns = new StringBuilder();
+        if (hasBundledSend)
+            bundledBtns.Append($"<a class='btn primary' href='/shortcuts/send-to-pc.shortcut{WebUtility.HtmlEncode(qSuffix)}'>Install Send to PC (.shortcut)</a>");
+        if (hasBundledCopy)
+            bundledBtns.Append($"<a class='btn primary' href='/shortcuts/copy-from-pc.shortcut{WebUtility.HtmlEncode(qSuffix)}'>Install Copy from PC (.shortcut)</a>");
+
         var sendScHtml = string.IsNullOrEmpty(st.SendShortcutUrl)
             ? ""
-            : $"<a class='btn primary' href='{WebUtility.HtmlEncode(st.SendShortcutUrl)}'>Add Send to PC Shortcut (iCloud)</a>";
+            : $"<a class='btn' href='{WebUtility.HtmlEncode(st.SendShortcutUrl)}'>Send to PC (iCloud)</a>";
         var copyScHtml = string.IsNullOrEmpty(st.CopyShortcutUrl)
             ? ""
-            : $"<a class='btn primary' href='{WebUtility.HtmlEncode(st.CopyShortcutUrl)}'>Add Copy from PC Shortcut (iCloud)</a>";
+            : $"<a class='btn' href='{WebUtility.HtmlEncode(st.CopyShortcutUrl)}'>Copy from PC (iCloud)</a>";
 
         return $$$"""
 <!doctype html>
@@ -898,31 +935,35 @@ public sealed class ClipboardServer : IDisposable
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AiroSharePlay Clipboard · {{{WebUtility.HtmlEncode(st.DeviceName)}}}</title>
+<title>AiroSharePlay · {{{WebUtility.HtmlEncode(st.DeviceName)}}}</title>
 <style>
-  :root{color-scheme:dark light;--bg:#0e1117;--card:#171c28;--border:#262d40;--txt:#f1f5f9;--muted:#94a3b8;--accent:#4f8bff;}
-  @media(prefers-color-scheme:light){:root{--bg:#f5f7fb;--card:#fff;--border:#e2e8f0;--txt:#0f172a;--muted:#475569;--accent:#2563eb;}}
+  :root{color-scheme:dark light;--bg:#0e1117;--card:#171c28;--sub:#1d2332;--border:#262d40;--txt:#f1f5f9;--muted:#94a3b8;--accent:#4f8bff;}
+  @media(prefers-color-scheme:light){:root{--bg:#f5f7fb;--card:#fff;--sub:#f8fafc;--border:#e2e8f0;--txt:#0f172a;--muted:#475569;--accent:#2563eb;}}
   body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--txt);}
   .wrap{max-width:640px;margin:0 auto;display:grid;gap:14px;}
   .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;}
   h1,h2{margin:0 0 8px;font-size:18px;} h2{font-size:15px;}
-  p,li{color:var(--muted);font-size:13.5px;line-height:1.45;}
+  p,li{color:var(--muted);font-size:13.5px;line-height:1.5;margin:4px 0;}
   textarea,input[type=file]{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--border);padding:10px;background:var(--bg);color:var(--txt);font:inherit;}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
-  .btn{border:1px solid var(--border);border-radius:10px;padding:10px 14px;background:transparent;color:var(--txt);font-weight:600;text-decoration:none;cursor:pointer;font-size:13.5px;}
+  .btn{border:1px solid var(--border);border-radius:10px;padding:10px 14px;background:transparent;color:var(--txt);font-weight:600;text-decoration:none;cursor:pointer;font-size:13.5px;display:inline-block;}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
-  code{word-break:break-all;font-size:12px;background:var(--bg);padding:4px 8px;border-radius:6px;display:block;margin:8px 0;}
+  code{word-break:break-all;font-size:12px;background:var(--bg);padding:6px 10px;border-radius:8px;display:block;margin:8px 0;border:1px solid var(--border);}
+  .step{background:var(--sub);border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:10px;}
+  .step b{color:var(--txt);}
   .item{padding:10px 0;border-top:1px solid var(--border);}
   .item:first-child{border-top:none;padding-top:0;}
   .meta{font-size:12px;color:var(--muted);margin-bottom:4px;}
   .toast{font-size:13px;color:var(--accent);margin-top:8px;min-height:18px;}
+  details{margin-top:12px;}
+  summary{cursor:pointer;font-size:13px;color:var(--muted);font-weight:600;}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
     <h1>AiroSharePlay Wi-Fi Clipboard</h1>
-    <p>Connected to <b>{{{WebUtility.HtmlEncode(st.DeviceName)}}}</b> via mDNS (<code>{{{WebUtility.HtmlEncode(st.MdnsHost)}}}.local:{{{st.Port}}}</code>)</p>
+    <p>Connected to <b>{{{WebUtility.HtmlEncode(st.DeviceName)}}}</b> on Wi-Fi (<code>{{{WebUtility.HtmlEncode(st.MdnsHost)}}}.local:{{{st.Port}}}</code>)</p>
     <textarea id="txt" rows="3" placeholder="Paste text or a link here to send to {{{WebUtility.HtmlEncode(st.DeviceName)}}}..."></textarea>
     <div class="row">
       <button class="btn primary" onclick="sendText()">Send Text / Link to PC</button>
@@ -935,18 +976,45 @@ public sealed class ClipboardServer : IDisposable
   </div>
 
   <div class="card">
-    <h2>iOS Shortcuts Setup (2 Shortcuts)</h2>
-    <p>Shortcut Endpoint URL (uses mDNS so IP changes never break it):</p>
-    <code id="ep">{{{WebUtility.HtmlEncode(clipUrl)}}}</code>
-    <div class="row">
-      <button class="btn primary" onclick="copyEndpoint()">Copy Shortcut URL</button>
-      {{{sendScHtml}}}
-      {{{copyScHtml}}}
+    <h2>1-Minute iPhone Shortcuts Setup</h2>
+    <p>Install these 2 Apple-signed shortcuts once to share links, Messages text, screenshots, or files between iPhone and <b>{{{WebUtility.HtmlEncode(st.DeviceName)}}}</b>.</p>
+
+    <div class="step">
+      <b>Step 1 — Copy Your PC Address</b>
+      <p>Your shortcuts use this permanent Wi-Fi address so they keep working even if your router changes IPs:</p>
+      <code id="ep">{{{WebUtility.HtmlEncode(clipUrl)}}}</code>
+      <div class="row">
+        <button class="btn primary" onclick="copyEndpoint()">Copy My PC URL</button>
+      </div>
+      <div id="setup-msg" class="toast"></div>
     </div>
-    <ol>
-      <li><b>Send to PC</b>: <i>Get Clipboard</i> → <i>Get Type</i> → <i>If Type is URL</i> put <i>Text([Clipboard])</i> else <i>Clipboard</i> → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File</b> = <i>If Result</i>) → <i>Show Notification</i>. <i>(Wrapping URLs in a Text action stops iOS from downloading webpage HTML!)</i></li>
-      <li><b>Copy from PC</b>: <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>GET</b>) → <i>Set Clipboard</i>.</li>
-    </ol>
+
+    <div class="step">
+      <b>Step 2 — Install Both Pre-Built Shortcuts</b>
+      <p>Tap each button below → allow download → tap it in Safari Downloads (↓) → tap <b>Add Shortcut</b>. Paste your copied PC URL if asked once on setup.</p>
+      <div class="row">
+        {{{bundledBtns}}}
+        {{{sendScHtml}}}
+        {{{copyScHtml}}}
+      </div>
+    </div>
+
+    <div class="step">
+      <b>Step 3 — Everyday Usage (Zero App Opening)</b>
+      <ul>
+        <li><b>iPhone → PC:</b> Copy a link, text, SMS bubble, or screenshot → run <b>Send to PC</b>. First run asks <i>"Allow Local Network?"</i> → tap <b>Always Allow</b>.</li>
+        <li><b>PC → iPhone:</b> Press <b>Ctrl+C</b> on Windows → run <b>Copy from PC</b> on iPhone → paste anywhere.</li>
+        <li><b>1-Tap Pro Tip:</b> Bind <b>Send to PC</b> in iPhone <i>Settings → Accessibility → Touch → Back Tap → Double Tap</i>.</li>
+      </ul>
+    </div>
+
+    <details>
+      <summary>Prefer building shortcuts manually? View action blocks</summary>
+      <ol>
+        <li><b>Send to PC</b>: <i>URL</i> (your PC URL above) → <i>Get Clipboard</i> → <i>Get Type</i> → <i>If Type is URL</i> put <i>Text([Clipboard])</i> + <i>Set Variable ClipPayload</i> else <i>Set Variable ClipPayload = [Clipboard]</i> → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File</b> = <i>ClipPayload</i>) → <i>Show Notification</i>.</li>
+        <li><b>Copy from PC</b>: <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>GET</b>) → <i>Set Clipboard</i>.</li>
+      </ol>
+    </details>
   </div>
 
   <div class="card">
@@ -961,8 +1029,9 @@ const Q = TOK ? '?t='+encodeURIComponent(TOK) : '';
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const msg = s => document.getElementById('status').textContent = s;
 async function copyEndpoint(){
-  try { await navigator.clipboard.writeText(EP); msg('Shortcut URL copied — paste into iOS Shortcuts.'); }
-  catch { msg('Select and copy the endpoint URL above.'); }
+  const box = document.getElementById('setup-msg');
+  try { await navigator.clipboard.writeText(EP); box.textContent = 'PC URL copied — now tap Step 2 below to install.'; }
+  catch { box.textContent = 'Tap & hold the URL above to Copy, then tap Step 2.'; }
 }
 async function sendText(){
   const v = document.getElementById('txt').value;

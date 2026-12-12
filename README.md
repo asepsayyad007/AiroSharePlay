@@ -43,10 +43,10 @@
 - **Hardware-Accelerated, Low-Latency Video:** Direct `VideoDecoder.output` rendering onto a zero-copy WebGL2 GPU texture presenter (Canvas 2D fallback), OpenSSL `libcrypto-3.dll` AES-128 CTR frame decryption, non-blocking async WebSocket frame queue, and atomic GOP replay on reconnect.
 - **Auto-Enabled Audio:** Automatically unlocks AAC-ELD mirroring sound and lossless ALAC playback (`--autoplay-policy=no-user-gesture-required` + eager `AudioContext` resume) with clean, unobtrusive **Audio** and red **Stop** overlay buttons.
 
-### Wi-Fi Clipboard & 2 iOS Shortcuts (`mDNS`)
-- **All Content Types Over Local Wi-Fi:** Syncs text, HTTP/HTTPS links, rich text, images (PNG/JPEG/HEIC), and files between iPhone/iPad and Windows over an authenticated LAN HTTP server + mDNS hostname (`<pc>-airo.local:47890`).
-- **2 iOS Shortcuts + Mobile Web Companion:** Built-in QR code & Safari companion page support **Send to PC** (`POST /clip`) and **Copy from PC** (`GET /clip`), with configurable iCloud Shortcut links in Settings.
-- **Smart PC Automation & Last-5 History:** Auto-copies incoming items to Windows clipboard, optionally auto-opens incoming links in your default browser, captures `Ctrl+C` copies cleanly (skipping concealed password-manager entries), and keeps the **Last 5** clipboard items ready with one-click **Copy** and **Open**.
+### Wi-Fi Clipboard & 2 Bundled iOS Shortcuts (`mDNS`)
+- **Pre-Built, Apple-Signed Shortcuts Included:** Ships ready-to-import `shortcuts/Send to PC.shortcut` and `shortcuts/Copy from PC.shortcut` — install in 1 minute from the built-in QR code / Mobile Web page (`/shortcuts/*.shortcut`), via 1-click **Send Shortcuts via AirDrop**, or from the bundled `shortcuts/` folder.
+- **All Content Types Over Local Wi-Fi:** Syncs URLs (auto-unwrapping webpage HTML / Messages links cleanly), plain text, Apple Messages `flat-rtfd` / Cocoa rich text bubbles, screenshots/images (PNG/JPEG/HEIC), and files between iPhone/iPad and Windows over an mDNS hostname (`<pc>-airo.local:47890`).
+- **Guided Setup & Controls:** Beginner-friendly 3-step onboarding card in the **Clipboard** tab + Mobile Companion Portal, optional PIN/token protection, **Auto-Copy**, **Auto-Open Links**, **Auto-Capture PC Copies** toggle, and **Last 5** clipboard history — see the [Shortcuts Setup Guide](docs/SHORTCUTS_GUIDE.md).
 
 ### Native Windows Experience
 - **Themes & Shell:** Dark, Light, and Follow-Windows theme switching with Windows 11 DWM title-bar styling.
@@ -103,6 +103,8 @@ AiroSharePlay/
 │       ├── airplay/              # Python RTSP/PlayFair receiver, mDNS responder & WebSocket/WebCodecs viewer
 │       └── scripts/              # Windows WinRT BLE wake beacon script (airdrop-beacon.ps1)
 ├── runtime/                      # Self-contained binaries (python, pydeps, awdl, driver, radio, firmware, tap)
+├── shortcuts/                    # Apple-signed .shortcut bundles (Send to PC & Copy from PC)
+├── docs/                         # Beginner setup & iPhone Shortcuts guide
 ├── tests/
 │   └── AiroSharePlay.Tests/      # Unit, driver thumbprint, AirPlay RTSP/TEARDOWN, and transfer helper tests
 ├── scripts/
@@ -143,6 +145,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 - **iPhone or Mac doesn't appear on Radar:** Switch AirDrop visibility on your Apple device to **Everyone for 10 Minutes**, ensure Bluetooth is enabled on your PC, or click **Scan Nearby**.
 - **AirDrop banner shows "Repair AirDrop Service":** Click **Repair AirDrop Service** (UAC) once to re-verify the driver certificate, add `winawdl_regproxy.inf` to the Windows Driver Store, provision `tap0901`, and refresh firewall rules.
 - **AirPlay PC not listed in iPhone Screen Mirroring:** Confirm your PC and iPhone are on the same local router/subnet (Ethernet + Wi-Fi on the same LAN is supported) and allow UDP `5353` + TCP `7000–7010` on Private/Public firewall profiles.
+- **iPhone Shortcuts can't reach `.local`:** Allow *Local Network* access when iOS prompts, keep both devices off Guest Wi-Fi, or check **Clipboard → Manual Build / Advanced** for the LAN IP fallback — see [docs/SHORTCUTS_GUIDE.md](docs/SHORTCUTS_GUIDE.md).
 
 ---
 

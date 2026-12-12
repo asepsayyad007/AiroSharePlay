@@ -113,4 +113,25 @@ public static class RuntimeLocator
         if (File.Exists(Path.Combine(asp, "identity.json"))) return asp;
         return Directory.Exists(asp) ? asp : null;
     }
+
+    public static string? FindShortcutsDir()
+    {
+        foreach (var root in BaseSearchRoots())
+        {
+            var p = Path.Combine(root, "shortcuts");
+            if (Directory.Exists(p)) return p;
+        }
+        return null;
+    }
+
+    public static string? FindShortcutFile(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        foreach (var root in BaseSearchRoots())
+        {
+            var p = Path.Combine(root, "shortcuts", fileName);
+            if (File.Exists(p)) return p;
+        }
+        return null;
+    }
 }
