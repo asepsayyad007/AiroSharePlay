@@ -395,6 +395,35 @@ try
     Check(ClipboardServer.TryExtractCanonicalUrlFromHtml(noCanonHtml) is null,
         "ClipboardServer.TryExtractCanonicalUrlFromHtml returns null when HTML has no canonical or og:url tag");
 
+    // Apple Messages flat-rtfd binary blob + UTF-8-coerced rtfdTXT.rtf... payload
+    const string cocoaRtf = @"{\rtf1\ansi\ansicpg1252\cocoartf2908\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fnil\fcharset0 SFUI-Regular;}{\colortbl;\red255\green255\blue255;\red0\green0\blue0;}{\*\expandedcolortbl;;\cssrgb\c0\c0\c0;}\pard\f0\fs34 \cf2 OTP is 482910\uc0\u8232 Don\'92t share \uc1\u-10179?\u-8694?}";
+    var binaryRtfd = Encoding.ASCII.GetBytes("rtfd\x04\x00\x00\x00TXT.rtf\x01\x00")
+        .Concat(new byte[] { 0xFF, 0xFE })
+        .Concat(Encoding.UTF8.GetBytes(cocoaRtf))
+        .Concat(Encoding.ASCII.GetBytes("\x00\x00{trailing_meta}"))
+        .ToArray();
+    using (var rtfdBinContent = new ByteArrayContent(binaryRtfd))
+    {
+        rtfdBinContent.Headers.TryAddWithoutValidation("Content-Type", "application/octet-stream");
+        var postRtfdBin = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}", rtfdBinContent);
+        Check(postRtfdBin.StatusCode == HttpStatusCode.OK && received?.Kind == "RichText" &&
+              received.Text.Replace("\r\n", "\n") == "OTP is 482910\nDon\u2019t share \U0001F60A" &&
+              !received.Text.Contains("rtfd") && !received.Text.Contains("cocoartf") && !received.Text.Contains("trailing_meta"),
+            "ClipboardServer extracts clean SMS text from raw binary Apple flat-rtfd payloads");
+    }
+
+    var textRtfdPost = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
+        new StringContent("rtfdTXT.rtf\uFFFDH @" + cocoaRtf, Encoding.UTF8, "text/plain"));
+    Check(textRtfdPost.StatusCode == HttpStatusCode.OK && received?.Kind == "RichText" &&
+          received.Text.Replace("\r\n", "\n") == "OTP is 482910\nDon\u2019t share \U0001F60A",
+        "ClipboardServer unwraps text/plain rtfdTXT.rtf... payloads from iOS Messages");
+
+    var formRtfdPost = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
+        new StringContent("content=" + Uri.EscapeDataString("rtfdTXT.rtf.H @" + @"{\rtf1\ansi\cocoartf2908 {\fonttbl\f0\fnil;}https://example.org/sms}"), Encoding.UTF8, "application/x-www-form-urlencoded"));
+    Check(formRtfdPost.StatusCode == HttpStatusCode.OK && received?.Kind == "Link" &&
+          received.Text == "https://example.org/sms",
+        "ClipboardServer classifies pure URL inside Form rtfd payload as Link");
+
     outgoing = new ClipboardOutgoingPayload(Encoding.UTF8.GetBytes("From Windows PC"), "text/plain; charset=utf-8");
     var getOut = await http.GetStringAsync($"{baseUri}/clip?t={cs.ClipboardToken}");
     Check(getOut == "From Windows PC", "ClipboardServer GET /clip serves PC clipboard to Copy from PC");

@@ -509,8 +509,10 @@ public sealed class ClipboardServer : IDisposable
             var formText = ExtractFormText(Encoding.UTF8.GetString(rawBody));
             if (!string.IsNullOrWhiteSpace(formText))
             {
-                var unwrapped = TryExtractCanonicalUrlFromHtml(formText) ?? formText;
-                var (kind, norm) = ClipboardHistoryStore.ClassifyText(unwrapped);
+                bool hasRtf = ClipboardHistoryStore.IndexOfRtfStart(Encoding.UTF8.GetBytes(formText)) >= 0;
+                string unwrapped = hasRtf ? RtfToPlainText(formText) : (TryExtractCanonicalUrlFromHtml(formText) ?? formText);
+                if (string.IsNullOrWhiteSpace(unwrapped)) unwrapped = formText;
+                var (kind, norm) = ClipboardHistoryStore.ClassifyText(unwrapped, hasRtf);
                 return new ClipboardIncomingPayload(kind, "text/plain; charset=utf-8", norm, Encoding.UTF8.GetBytes(norm), null);
             }
         }
@@ -588,14 +590,18 @@ public sealed class ClipboardServer : IDisposable
             return new ClipboardIncomingPayload(kind, mime, finalName, data, finalName);
         }
 
-        var rawText = Encoding.UTF8.GetString(data).Trim('\0');
-        if (string.IsNullOrWhiteSpace(rawText)) return null;
         if (kind == "RichText")
         {
-            var plain = RtfToPlainText(rawText);
-            var (rtfKind, normalized) = ClipboardHistoryStore.ClassifyText(string.IsNullOrWhiteSpace(plain) ? rawText : plain, hasRtf: true);
+            int rtfStart = ClipboardHistoryStore.IndexOfRtfStart(data);
+            var rtfSource = rtfStart >= 0 ? Encoding.UTF8.GetString(data[rtfStart..]) : Encoding.UTF8.GetString(data).Trim('\0');
+            var plain = RtfToPlainText(rtfSource);
+            var fallback = Encoding.UTF8.GetString(data).Trim('\0');
+            var (rtfKind, normalized) = ClipboardHistoryStore.ClassifyText(string.IsNullOrWhiteSpace(plain) ? fallback : plain, hasRtf: true);
             return new ClipboardIncomingPayload(rtfKind, mime, normalized, data, fileName);
         }
+
+        var rawText = Encoding.UTF8.GetString(data).Trim('\0');
+        if (string.IsNullOrWhiteSpace(rawText)) return null;
 
         var unwrappedText = TryExtractCanonicalUrlFromHtml(rawText) ?? rawText;
         var (textKind, normalizedText) = ClipboardHistoryStore.ClassifyText(unwrappedText, false);
@@ -637,32 +643,65 @@ public sealed class ClipboardServer : IDisposable
 
     public static string RtfToPlainText(string rtf)
     {
-        if (string.IsNullOrWhiteSpace(rtf) || !rtf.TrimStart().StartsWith("{\\rtf", StringComparison.OrdinalIgnoreCase))
-            return rtf ?? "";
+        if (string.IsNullOrWhiteSpace(rtf)) return rtf ?? "";
+        int start = ClipboardHistoryStore.IndexOfRtfStart(Encoding.UTF8.GetBytes(rtf));
+        if (start < 0) return rtf;
+        // Re-locate on chars if UTF-8 offset differs from char offset due to wrapper prefix
+        int charStart = rtf.IndexOf("{\\rtf", StringComparison.OrdinalIgnoreCase);
+        if (charStart < 0) return rtf;
+
         var sb = new StringBuilder();
         var skipGroups = new Stack<bool>();
+        var ucStack = new Stack<int>();
         bool currentSkip = false;
-        int i = 0;
+        int unicodeSkip = 1;
+        int depth = 0;
+        int i = charStart;
+
+        static bool IsSkipDestination(ReadOnlySpan<char> span)
+        {
+            string[] skipped = ["\\*", "\\fonttbl", "\\colortbl", "\\stylesheet", "\\info", "\\pict",
+                "\\object", "\\listtable", "\\listoverridetable", "\\revtbl", "\\rsidtbl", "\\filetbl", "\\mmathPr"];
+            foreach (var kw in skipped)
+            {
+                if (!span.StartsWith(kw, StringComparison.OrdinalIgnoreCase)) continue;
+                if (kw == "\\*" || span.Length == kw.Length || !char.IsLetter(span[kw.Length]))
+                    return true;
+            }
+            return false;
+        }
+
+        static char DecodeWin1252Byte(int code) => code switch
+        {
+            0x80 => '\u20AC', 0x82 => '\u201A', 0x83 => '\u0192', 0x84 => '\u201E', 0x85 => '\u2026',
+            0x86 => '\u2020', 0x87 => '\u2021', 0x88 => '\u02C6', 0x89 => '\u2030', 0x8A => '\u0160',
+            0x8B => '\u2039', 0x8C => '\u0152', 0x8E => '\u017D', 0x91 => '\u2018', 0x92 => '\u2019',
+            0x93 => '\u201C', 0x94 => '\u201D', 0x95 => '\u2022', 0x96 => '\u2013', 0x97 => '\u2014',
+            0x98 => '\u02DC', 0x99 => '\u2122', 0x9A => '\u0161', 0x9B => '\u203A', 0x9C => '\u0153',
+            0x9E => '\u017E', 0x9F => '\u0178',
+            _ => (char)code
+        };
+
         while (i < rtf.Length)
         {
             char c = rtf[i];
             if (c == '{')
             {
+                depth++;
                 skipGroups.Push(currentSkip);
+                ucStack.Push(unicodeSkip);
                 i++;
-                if (i < rtf.Length && rtf[i] == '\\')
-                {
-                    if (rtf.AsSpan(i).StartsWith("\\fonttbl") || rtf.AsSpan(i).StartsWith("\\colortbl") ||
-                        rtf.AsSpan(i).StartsWith("\\stylesheet") || rtf.AsSpan(i).StartsWith("\\info") ||
-                        rtf.AsSpan(i).StartsWith("\\*") || rtf.AsSpan(i).StartsWith("\\pict"))
-                        currentSkip = true;
-                }
+                if (i < rtf.Length && rtf[i] == '\\' && IsSkipDestination(rtf.AsSpan(i)))
+                    currentSkip = true;
                 continue;
             }
             if (c == '}')
             {
+                depth--;
                 currentSkip = skipGroups.Count > 0 && skipGroups.Pop();
+                unicodeSkip = ucStack.Count > 0 ? ucStack.Pop() : 1;
                 i++;
+                if (depth <= 0) break;
                 continue;
             }
             if (currentSkip) { i++; continue; }
@@ -673,24 +712,62 @@ public sealed class ClipboardServer : IDisposable
                 if (i >= rtf.Length) break;
                 char next = rtf[i];
                 if (next is '\\' or '{' or '}') { sb.Append(next); i++; continue; }
+                if (next is '\r' or '\n')
+                {
+                    i++;
+                    if (next == '\r' && i < rtf.Length && rtf[i] == '\n') i++;
+                    sb.AppendLine();
+                    continue;
+                }
+                if (next == '~') { sb.Append(' '); i++; continue; }
+                if (next == '_') { sb.Append('-'); i++; continue; }
+                if (next == '-') { i++; continue; }
                 if (next == '\'')
                 {
                     if (i + 2 < rtf.Length && int.TryParse(rtf.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out int code))
-                        sb.Append((char)code);
+                        sb.Append(DecodeWin1252Byte(code));
                     i += Math.Min(3, rtf.Length - i);
                     continue;
                 }
                 int wordStart = i;
                 while (i < rtf.Length && char.IsLetter(rtf[i])) i++;
                 var word = rtf[wordStart..i];
+                bool hasParam = false;
+                int paramVal = 0;
                 if (i < rtf.Length && (rtf[i] == '-' || char.IsDigit(rtf[i])))
                 {
+                    int pStart = i;
                     if (rtf[i] == '-') i++;
                     while (i < rtf.Length && char.IsDigit(rtf[i])) i++;
+                    hasParam = int.TryParse(rtf[pStart..i], out paramVal);
                 }
                 if (i < rtf.Length && rtf[i] == ' ') i++;
+
                 if (word is "par" or "line") sb.AppendLine();
                 else if (word == "tab") sb.Append('\t');
+                else if (word == "emdash") sb.Append('\u2014');
+                else if (word == "endash") sb.Append('\u2013');
+                else if (word == "lquote") sb.Append('\u2018');
+                else if (word == "rquote") sb.Append('\u2019');
+                else if (word == "ldblquote") sb.Append('\u201C');
+                else if (word == "rdblquote") sb.Append('\u201D');
+                else if (word == "bullet") sb.Append('\u2022');
+                else if (word == "uc") unicodeSkip = hasParam ? Math.Clamp(paramVal, 0, 16) : 1;
+                else if (word == "u" && hasParam)
+                {
+                    char uch = (char)unchecked((ushort)paramVal);
+                    if (uch is '\u2028' or '\u2029') sb.AppendLine();
+                    else sb.Append(uch);
+
+                    for (int s = 0; s < unicodeSkip && i < rtf.Length; s++)
+                    {
+                        if (rtf[i] is '{' or '}') break;
+                        if (rtf[i] == '\\' && i + 3 < rtf.Length && rtf[i + 1] == '\'')
+                            i += 4;
+                        else
+                            i++;
+                    }
+                }
                 continue;
             }
             sb.Append(c);

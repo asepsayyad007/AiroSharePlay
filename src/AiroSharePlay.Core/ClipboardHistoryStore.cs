@@ -256,8 +256,13 @@ public sealed class ClipboardHistoryStore
 
         if (ct.StartsWith("image/", StringComparison.Ordinal))
             return ("Image", ct, string.IsNullOrEmpty(ext) ? ".png" : ext);
-        if (ct == "text/rtf" || (data.Length >= 5 && data[..5].SequenceEqual("{\\rtf"u8)))
-            return ("RichText", "text/rtf", ".rtf");
+        if (ct is "text/rtf" or "application/rtf" or "application/rtfd" or "application/x-rtfd" ||
+            IndexOfRtfStart(data) >= 0)
+        {
+            bool isRtfd = ct.Contains("rtfd", StringComparison.Ordinal) ||
+                          (data.Length >= 4 && data[..4].SequenceEqual("rtfd"u8));
+            return ("RichText", isRtfd ? "application/rtfd" : "text/rtf", isRtfd ? ".rtfd" : ".rtf");
+        }
 
         bool hasControlBytes = false;
         int checkLen = Math.Min(data.Length, 4096);
@@ -274,6 +279,27 @@ public sealed class ClipboardHistoryStore
             return ("File", string.IsNullOrEmpty(ct) ? "application/octet-stream" : ct, string.IsNullOrEmpty(ext) ? ".bin" : ext);
 
         return ("Text", "text/plain; charset=utf-8", ".txt");
+    }
+
+    public static int IndexOfRtfStart(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 5) return -1;
+        int lead = 0;
+        while (lead < data.Length && lead < 32 && data[lead] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or 0)
+            lead++;
+        if (lead + 5 <= data.Length && data.Slice(lead, 5).SequenceEqual("{\\rtf"u8))
+            return lead;
+
+        bool hasRtfdPrefix = lead + 4 <= data.Length && data.Slice(lead, 4).SequenceEqual("rtfd"u8);
+        if (!hasRtfdPrefix)
+        {
+            var head = data[..Math.Min(data.Length, 64)];
+            hasRtfdPrefix = head.IndexOf("TXT.rtf"u8) >= 0;
+        }
+        if (!hasRtfdPrefix) return -1;
+
+        var headerWindow = data[..Math.Min(data.Length, 1024)];
+        return headerWindow.IndexOf("{\\rtf"u8);
     }
 
     public static string SanitizeFileName(string? name, string fallback)
