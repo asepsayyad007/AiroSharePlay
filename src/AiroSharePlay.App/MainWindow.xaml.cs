@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         Radar.ItemsSource = _app.Peers;
         Radar.PeerClicked += SendOrPickAndSend;
         Radar.FilesDroppedOnPeer += (peerId, files) => _app.SendFilesToPeer(peerId, files);
+        _app.Offers.CollectionChanged += (_, _) => UpdateOffersHeader();
         _app.Peers.CollectionChanged += (_, _) => UpdatePeerView();
         _app.ClipboardItems.CollectionChanged += (_, _) => RefreshClipboardUi();
         SourceInitialized += (_, _) => NativeBackdrop.ApplyWindowChrome(this, NativeBackdrop.IsDarkPreferred(_app.Settings.ThemeMode));
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
             RefreshStatus();
             RefreshClipboardUi();
             UpdatePeerView();
+            UpdateOffersHeader();
         };
     }
 
@@ -438,10 +440,26 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { Tag: string id }) _app.AnswerOffer(id, accept: true);
     }
 
+    public void UpdateOffersHeader()
+    {
+        if (OffersHeader is null) return;
+        bool anyOffer = _app.Offers.Count > 0;
+        bool anyCompleted = _app.Offers.Any(o => o.IsCompleted || (!o.IsPendingDecision && !o.IsActive));
+        OffersHeader.Visibility = anyOffer ? Visibility.Visible : Visibility.Collapsed;
+        ClearCompletedOffersBtn.Visibility = anyCompleted ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     void DeclineOffer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string id }) _app.AnswerOffer(id, accept: false);
     }
+
+    void DismissOffer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id }) _app.DismissOffer(id);
+    }
+
+    void ClearCompletedOffers_Click(object sender, RoutedEventArgs e) => _app.ClearCompletedOffers();
 
     void OpenSavedFolder_Click(object sender, RoutedEventArgs e)
     {

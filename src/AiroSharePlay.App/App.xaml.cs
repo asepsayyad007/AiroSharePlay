@@ -338,6 +338,7 @@ public partial class App : Application
                     done.Progress = 100;
                     done.SavedFolder = (string?)o["folder"] ?? Settings.SaveFolder;
                     done.Status = "Saved";
+                    _mainWindow?.UpdateOffersHeader();
                 }
                 break;
             case "lost":
@@ -829,6 +830,19 @@ public partial class App : Application
             acc.IsPendingDecision = false;
             acc.Status = "Accepting...";
         }
+        _mainWindow?.UpdateOffersHeader();
+    }
+
+    public void DismissOffer(string id)
+    {
+        if (Offers.FirstOrDefault(x => x.Id == id) is { } off && (off.IsCompleted || (!off.IsPendingDecision && !off.IsActive)))
+            Offers.Remove(off);
+    }
+
+    public void ClearCompletedOffers()
+    {
+        foreach (var done in Offers.Where(o => o.IsCompleted || (!o.IsPendingDecision && !o.IsActive)).ToList())
+            Offers.Remove(done);
     }
 
     public void ShowMainWindow()
@@ -969,6 +983,20 @@ public partial class App : Application
         mw.ShowSendStatus("Accent", "Sending 2 files...", "Send to PC.shortcut, Copy from PC.shortcut");
         mw.ShowSendStatus("Success", "Sent 2 files to Test iPhone", "Send to PC.shortcut, Copy from PC.shortcut delivered.");
         mw.ClearStagedFiles();
+        Offers.Add(new TransferOffer
+        {
+            Id = "testoffer1",
+            Sender = "Test iPhone",
+            Summary = "IMG_0824.HEIC",
+            IsPendingDecision = false,
+            IsActive = false,
+            IsCompleted = true,
+            SavedFolder = tempClipDir,
+            Status = "Saved",
+        });
+        mw.UpdateOffersHeader();
+        ClearCompletedOffers();
+        mw.UpdateOffersHeader();
         mw.SelectClipboardTab();
         mw.RefreshClipboardUi();
         mw.ToggleManualShortcutDetails(true);

@@ -75,6 +75,13 @@
         <Grid>
           <!-- VIEW 1: NEARBY DROP -->
           <StackPanel x:Name="PageNearby">
+            <!-- Incoming Requests & Received Files Header -->
+            <DockPanel x:Name="OffersHeader" Margin="2,0,2,8" Visibility="Collapsed">
+              <Button x:Name="ClearCompletedOffersBtn" DockPanel.Dock="Right" Style="{StaticResource GhostBtn}"
+                      Content="Clear All" Click="ClearCompletedOffers_Click"/>
+              <TextBlock Text="Received Files" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+
             <!-- Incoming Requests -->
             <ItemsControl x:Name="OffersList">
               <ItemsControl.ItemTemplate>
@@ -100,8 +107,11 @@
                         <Button Style="{StaticResource GhostBtn}" Content="Decline"
                                 Tag="{Binding Id}" Click="DeclineOffer_Click"
                                 Visibility="{Binding IsPendingDecision, Converter={StaticResource BoolToVis}}"/>
-                        <Button Style="{StaticResource GhostBtn}" Content="Open Folder"
+                        <Button Style="{StaticResource GhostBtn}" Content="Open Folder" Margin="0,0,8,0"
                                 Tag="{Binding SavedFolder}" Click="OpenSavedFolder_Click"
+                                Visibility="{Binding IsCompleted, Converter={StaticResource BoolToVis}}"/>
+                        <Button Style="{StaticResource GhostBtn}" Content="Clear"
+                                Tag="{Binding Id}" Click="DismissOffer_Click"
                                 Visibility="{Binding IsCompleted, Converter={StaticResource BoolToVis}}"/>
                       </StackPanel>
                     </Grid>
