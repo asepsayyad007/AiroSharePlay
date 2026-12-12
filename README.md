@@ -104,7 +104,7 @@ AiroSharePlay/
 │       └── scripts/              # Windows WinRT BLE wake beacon script (airdrop-beacon.ps1)
 ├── runtime/                      # Self-contained binaries (python, pydeps, awdl, driver, radio, firmware, tap)
 ├── shortcuts/                    # Apple-signed .shortcut bundles (Send to PC & Copy from PC)
-├── docs/                         # Beginner setup & iPhone Shortcuts guide
+├── docs/                         # Beginner setup guides & release pages (SHORTCUTS_GUIDE.md, releases/)
 ├── tests/
 │   └── AiroSharePlay.Tests/      # Unit, driver thumbprint, AirPlay RTSP/TEARDOWN, and transfer helper tests
 ├── scripts/
@@ -136,7 +136,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
 > [!NOTE]
-> `ci.yml` validates builds and tests on pushes and pull requests to `main`. Full GitHub Releases are published automatically by `release.yml` only when pushing a version tag (`v*`, e.g. `git push origin v1.0.23`) or running **Actions → Auto Release → Run workflow**.
+> `ci.yml` validates builds and tests on pushes and pull requests to `main`. Full GitHub Releases are published automatically by `release.yml` only when pushing a version tag (`v*`, e.g. `git push origin v1.0.25`) or running **Actions → Auto Release → Run workflow**.
+> See full release notes and feature changelogs in [CHANGELOG.md](CHANGELOG.md) and [v1.0.25 Release Page](docs/releases/v1.0.25.md).
 
 ---
 
