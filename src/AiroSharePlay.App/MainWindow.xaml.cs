@@ -167,8 +167,6 @@ public partial class MainWindow : Window
             ClipMdnsBox.Text = s.ClipboardMdnsHost;
             ClipPortBox.Text = s.ClipboardPort.ToString();
             ClipTokenBox.Text = s.ClipboardToken;
-            ClipSendUrlBox.Text = s.SendToPcShortcutUrl;
-            ClipCopyUrlBox.Text = s.CopyFromPcShortcutUrl;
 
             var compat = _app.WifiCompatibility;
             bool hwOk = compat.CanUseAirDrop;
@@ -453,11 +451,6 @@ public partial class MainWindow : Window
 
         EmptyClipHistoryCard.Visibility = _app.ClipboardItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        OpenSendIcloudBtn.Tag = s.SendToPcShortcutUrl;
-        OpenSendIcloudBtn.Visibility = string.IsNullOrEmpty(s.SendToPcShortcutUrl) ? Visibility.Collapsed : Visibility.Visible;
-        OpenCopyIcloudBtn.Tag = s.CopyFromPcShortcutUrl;
-        OpenCopyIcloudBtn.Visibility = string.IsNullOrEmpty(s.CopyFromPcShortcutUrl) ? Visibility.Collapsed : Visibility.Visible;
-
         if (!string.Equals(_lastQrUrl, portalUrl, StringComparison.Ordinal))
         {
             _lastQrUrl = portalUrl;
@@ -663,8 +656,6 @@ public partial class MainWindow : Window
             s.ClipboardMdnsHost = ClipMdnsBox.Text;
             if (int.TryParse(ClipPortBox.Text.Trim(), out int clipPort)) s.ClipboardPort = clipPort;
             s.ClipboardToken = ClipTokenBox.Text;
-            s.SendToPcShortcutUrl = ClipSendUrlBox.Text;
-            s.CopyFromPcShortcutUrl = ClipCopyUrlBox.Text;
             SettingsStore.Save(s);
             _app.ApplyTheme();
             _app.ApplySettings(syncRadioMode: true);

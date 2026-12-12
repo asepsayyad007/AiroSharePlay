@@ -374,8 +374,6 @@
                       <Button x:Name="SendShortcutsAirDropBtn" Style="{StaticResource PrimaryBtn}" Content="Send Shortcuts via AirDrop" Margin="0,0,8,6" Click="SendShortcutsViaAirDrop_Click"/>
                       <Button Style="{StaticResource GhostBtn}" Content="Open Shortcuts Folder" Margin="0,0,8,6" Click="OpenShortcutsFolder_Click"/>
                       <Button Style="{StaticResource GhostBtn}" Content="Open Mobile Page (PC)" Margin="0,0,8,6" Click="OpenClipPortal_Click"/>
-                      <Button x:Name="OpenSendIcloudBtn" Style="{StaticResource PrimaryBtn}" Content="Send to PC (iCloud)" Margin="0,0,8,6" Click="OpenUrl_Click" Visibility="Collapsed"/>
-                      <Button x:Name="OpenCopyIcloudBtn" Style="{StaticResource PrimaryBtn}" Content="Copy from PC (iCloud)" Margin="0,0,8,6" Click="OpenUrl_Click" Visibility="Collapsed"/>
                       <Button x:Name="ToggleManualStepsBtn" Style="{StaticResource GhostBtn}" Content="Manual Build / Advanced" Margin="0,0,0,6" Click="ToggleManualSteps_Click"/>
                     </WrapPanel>
                   </StackPanel>
@@ -491,7 +489,7 @@
                     <TextBlock Text="Keep Off for the simplest permanent URL; turn On for extra protection on shared public Wi-Fi" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                   </StackPanel>
                 </DockPanel>
-                <Grid Margin="0,0,0,10">
+                <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="12"/>
@@ -500,7 +498,7 @@
                     <ColumnDefinition Width="180"/>
                   </Grid.ColumnDefinitions>
                   <StackPanel Grid.Column="0">
-                    <TextBlock Text="PC Web Name (.local — permanent even if IP changes)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                    <TextBlock Text="PC Web Name (.local)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
                     <TextBox x:Name="ClipMdnsBox" Style="{StaticResource CleanTextBox}" MaxLength="48"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2">
@@ -508,21 +506,10 @@
                     <TextBox x:Name="ClipPortBox" Style="{StaticResource CleanTextBox}" MaxLength="5"/>
                   </StackPanel>
                   <StackPanel Grid.Column="4">
-                    <TextBlock Text="Optional PIN (Only if Require PIN is On)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Pairing PIN" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
                     <TextBox x:Name="ClipTokenBox" Style="{StaticResource CleanTextBox}" MaxLength="64"/>
                   </StackPanel>
                 </Grid>
-                <Border Background="{DynamicResource CardAltBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,2,0,10">
-                  <StackPanel>
-                    <TextBlock Text="Bundled Apple-Signed Shortcuts Are Included" FontSize="12" FontWeight="SemiBold"/>
-                    <TextBlock Text="AiroSharePlay already ships pre-built Send to PC.shortcut and Copy from PC.shortcut files (install via QR or AirDrop in the Clipboard tab). Only fill in custom iCloud URLs below if you publish your own overrides."
-                               FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="Custom &quot;Send to PC&quot; iCloud Link (Optional Override)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4"/>
-                <TextBox x:Name="ClipSendUrlBox" Style="{StaticResource CleanTextBox}" Margin="0,0,0,8"/>
-                <TextBlock Text="Custom &quot;Copy from PC&quot; iCloud Link (Optional Override)" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4"/>
-                <TextBox x:Name="ClipCopyUrlBox" Style="{StaticResource CleanTextBox}"/>
               </StackPanel>
             </Border>
 

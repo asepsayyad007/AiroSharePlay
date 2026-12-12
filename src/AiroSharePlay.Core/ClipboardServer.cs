@@ -922,13 +922,6 @@ public sealed class ClipboardServer : IDisposable
         if (hasBundledCopy)
             bundledBtns.Append($"<a class='btn primary' href='/shortcuts/copy-from-pc.shortcut{WebUtility.HtmlEncode(qSuffix)}'>Install Copy from PC (.shortcut)</a>");
 
-        var sendScHtml = string.IsNullOrEmpty(st.SendShortcutUrl)
-            ? ""
-            : $"<a class='btn' href='{WebUtility.HtmlEncode(st.SendShortcutUrl)}'>Send to PC (iCloud)</a>";
-        var copyScHtml = string.IsNullOrEmpty(st.CopyShortcutUrl)
-            ? ""
-            : $"<a class='btn' href='{WebUtility.HtmlEncode(st.CopyShortcutUrl)}'>Copy from PC (iCloud)</a>";
-
         return $$$"""
 <!doctype html>
 <html lang="en">
@@ -994,8 +987,6 @@ public sealed class ClipboardServer : IDisposable
       <p>Tap each button below → allow download → tap it in Safari Downloads (↓) → tap <b>Add Shortcut</b>. Paste your copied PC URL if asked once on setup.</p>
       <div class="row">
         {{{bundledBtns}}}
-        {{{sendScHtml}}}
-        {{{copyScHtml}}}
       </div>
     </div>
 

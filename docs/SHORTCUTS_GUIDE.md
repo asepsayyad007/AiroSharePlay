@@ -67,7 +67,7 @@ Open **AiroSharePlay → Settings → Wi-Fi Clipboard & iOS Shortcuts**:
 | **Auto-capture PC Ctrl+C copies** | Keeps your latest Windows `Ctrl+C` ready for **Copy from PC**. Turn **Off** if you don’t want Windows copies or screenshots filling **Recent Clipboard (Last 5)**. |
 | **Require pairing PIN (`?t=`)** | Keep **Off** for the cleanest permanent URL. Turn **On** if you use untrusted shared Wi-Fi and want every request verified with a PIN. |
 | **PC Web Name (`.local`)** | Permanent hostname used in your shortcuts (`<name>.local`) so router IP renewals never break your shortcuts. |
-| **Custom iCloud Shortcut Links *(Optional)*** | Only fill these if you share your own modified iCloud Shortcut links — the bundled `.shortcut` files already work without filling these boxes. |
+| **Port / Pairing PIN** | Local port (`47890`) and optional PIN used only when **Require pairing PIN** is switched On. |
 
 ---
 
