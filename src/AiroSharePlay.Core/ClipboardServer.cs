@@ -509,7 +509,8 @@ public sealed class ClipboardServer : IDisposable
             var formText = ExtractFormText(Encoding.UTF8.GetString(rawBody));
             if (!string.IsNullOrWhiteSpace(formText))
             {
-                var (kind, norm) = ClipboardHistoryStore.ClassifyText(formText);
+                var unwrapped = TryExtractCanonicalUrlFromHtml(formText) ?? formText;
+                var (kind, norm) = ClipboardHistoryStore.ClassifyText(unwrapped);
                 return new ClipboardIncomingPayload(kind, "text/plain; charset=utf-8", norm, Encoding.UTF8.GetBytes(norm), null);
             }
         }
@@ -596,8 +597,42 @@ public sealed class ClipboardServer : IDisposable
             return new ClipboardIncomingPayload(rtfKind, mime, normalized, data, fileName);
         }
 
-        var (textKind, normalizedText) = ClipboardHistoryStore.ClassifyText(rawText, false);
+        var unwrappedText = TryExtractCanonicalUrlFromHtml(rawText) ?? rawText;
+        var (textKind, normalizedText) = ClipboardHistoryStore.ClassifyText(unwrappedText, false);
         return new ClipboardIncomingPayload(textKind, mime, normalizedText, data, fileName);
+    }
+
+    static readonly System.Text.RegularExpressions.Regex[] CanonicalHtmlPatterns =
+    [
+        new(@"<link[^>]+rel\s*=\s*[""']?canonical[""']?[^>]+href\s*=\s*[""'](https?://[^""'\s<>]+)[""']", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+        new(@"<link[^>]+href\s*=\s*[""'](https?://[^""'\s<>]+)[""'][^>]+rel\s*=\s*[""']?canonical[""']?", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+        new(@"<meta[^>]+(?:property|name)\s*=\s*[""']?(?:og:url|twitter:url)[""']?[^>]+content\s*=\s*[""'](https?://[^""'\s<>]+)[""']", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+        new(@"<meta[^>]+content\s*=\s*[""'](https?://[^""'\s<>]+)[""'][^>]+(?:property|name)\s*=\s*[""']?(?:og:url|twitter:url)[""']", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+    ];
+
+    public static string? TryExtractCanonicalUrlFromHtml(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html) || html.Length < 120) return null;
+        var trimmed = html.TrimStart();
+        if (!trimmed.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase) &&
+            !trimmed.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!trimmed.Contains("<head", StringComparison.OrdinalIgnoreCase) ||
+            !trimmed.Contains("<body", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        int headEnd = trimmed.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+        var head = headEnd > 0 ? trimmed[..headEnd] : trimmed[..Math.Min(trimmed.Length, 16384)];
+        foreach (var rx in CanonicalHtmlPatterns)
+        {
+            var m = rx.Match(head);
+            if (!m.Success) continue;
+            var candidate = WebUtility.HtmlDecode(m.Groups[1].Value.Trim());
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                return uri.AbsoluteUri;
+        }
+        return null;
     }
 
     public static string RtfToPlainText(string rtf)
@@ -832,7 +867,7 @@ public sealed class ClipboardServer : IDisposable
       {{{copyScHtml}}}
     </div>
     <ol>
-      <li><b>Send to PC</b>: <i>Get Clipboard</i> → <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File = Clipboard</b> or <b>Form</b>) → <i>Show Notification</i>.</li>
+      <li><b>Send to PC</b>: <i>Get Clipboard</i> → <i>Get Type</i> → <i>If Type is URL</i> put <i>Text([Clipboard])</i> else <i>Clipboard</i> → <i>Get Contents of URL</i> (Method: <b>POST</b>, Request Body: <b>File</b> = <i>If Result</i>) → <i>Show Notification</i>. <i>(Wrapping URLs in a Text action stops iOS from downloading webpage HTML!)</i></li>
       <li><b>Copy from PC</b>: <i>URL</i> (paste above) → <i>Get Contents of URL</i> (Method: <b>GET</b>) → <i>Set Clipboard</i>.</li>
     </ol>
   </div>

@@ -377,6 +377,24 @@ try
             "ClipboardServer decodes HTTP Transfer-Encoding: chunked uploads");
     }
 
+    // URL-coerced webpage HTML with canonical link unwraps back to Link (both raw and Form-encoded)
+    const string canonicalHtml = "<!doctype html><html><head><link rel=\"canonical\" href=\"https://example.com/post?a=1\"><title>Post</title></head><body><p>Hello</p></body></html>";
+    var postCanonRaw = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
+        new StringContent(canonicalHtml, Encoding.UTF8, "text/html"));
+    Check(postCanonRaw.StatusCode == HttpStatusCode.OK && received?.Kind == "Link" &&
+          received.Text == "https://example.com/post?a=1",
+        "ClipboardServer unwraps canonical URL from raw fetched webpage HTML");
+
+    var postCanonForm = await http.PostAsync($"{baseUri}/clip?t={cs.ClipboardToken}",
+        new StringContent("content=" + Uri.EscapeDataString(canonicalHtml), Encoding.UTF8, "application/x-www-form-urlencoded"));
+    Check(postCanonForm.StatusCode == HttpStatusCode.OK && received?.Kind == "Link" &&
+          received.Text == "https://example.com/post?a=1",
+        "ClipboardServer unwraps canonical URL from form-encoded fetched webpage HTML");
+
+    const string noCanonHtml = "<!doctype html><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Google</title></head><body><form action=\"/search\"></form></body></html>";
+    Check(ClipboardServer.TryExtractCanonicalUrlFromHtml(noCanonHtml) is null,
+        "ClipboardServer.TryExtractCanonicalUrlFromHtml returns null when HTML has no canonical or og:url tag");
+
     outgoing = new ClipboardOutgoingPayload(Encoding.UTF8.GetBytes("From Windows PC"), "text/plain; charset=utf-8");
     var getOut = await http.GetStringAsync($"{baseUri}/clip?t={cs.ClipboardToken}");
     Check(getOut == "From Windows PC", "ClipboardServer GET /clip serves PC clipboard to Copy from PC");

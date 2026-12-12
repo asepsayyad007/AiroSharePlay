@@ -346,8 +346,10 @@
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                   <TextBlock Text="2 iOS Shortcuts (All Content Types · Permanent mDNS URL)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                  <TextBlock Text="1. Send to PC — Get Clipboard → URL → Get Contents of URL (POST, Body: File = Clipboard or Form) → Show Notification."
+                  <TextBlock Text="1. Send to PC — Get Clipboard → Get Type → If Type is URL: Text([Clipboard]) else [Clipboard] → Get Contents of URL (POST, Body: File = If Result) → Show Notification."
                              FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                  <TextBlock Text="Tip: Passing URL items through a Text action prevents iOS from fetching webpage HTML instead of sending the link."
+                             FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                   <TextBlock Text="2. Copy from PC — URL → Get Contents of URL (GET) → Set Clipboard (set once — keeps working across updates &amp; IP changes)."
                              FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                   <TextBlock x:Name="ClipEndpointPreview" Text="" FontSize="11" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
