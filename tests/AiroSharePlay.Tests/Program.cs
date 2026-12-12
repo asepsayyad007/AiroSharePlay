@@ -41,6 +41,12 @@ var peers = new List<PeerDevice>();
 var p1 = PeerRosterLogic.Upsert(peers, "p1", "Asep iPhone", "iPhone15,4");
 PeerRosterLogic.Upsert(peers, "p1", "Asep iPhone", "iPhone15,4");
 Check(peers.Count == 1 && p1.Subtitle == "iPhone15,4", "PeerRosterLogic deduplication");
+p1.SetStickyStatus("Sent 2 files!", TimeSpan.FromSeconds(5));
+PeerRosterLogic.Upsert(peers, "p1", "Asep iPhone", "iPhone15,4");
+Check(p1.Status == "Sent 2 files!", "PeerRosterLogic preserves sticky Sent status across mDNS heartbeats");
+p1.SetStickyStatus("Sent!", TimeSpan.FromMilliseconds(-1));
+PeerRosterLogic.SweepStale(peers, TimeSpan.FromMinutes(1));
+Check(p1.Status == "Click or drop files to send", "PeerRosterLogic SweepStale restores idle status after sticky hold expires");
 p1.MarkStale();
 PeerRosterLogic.SweepStale(peers, TimeSpan.FromMinutes(1));
 Check(peers.Count == 1, "PeerRosterLogic keeps fresh stale peer inside grace window");
@@ -204,6 +210,11 @@ Check(declined.CanRetry && declined.Message.Contains("declined") && declined.Mes
 var incomingNote = AirDropTransferHelper.FormatIncomingNotification("Asep's iPhone", "IMG_1234.HEIC", 2097152, false);
 Check(incomingNote.Title.Contains("Asep's iPhone") && incomingNote.Body.Contains("IMG_1234.HEIC") && incomingNote.Body.Contains("2 MB"),
     "FormatIncomingNotification formats sender, item & size");
+var singleSentNote = AirDropTransferHelper.FormatSendCompletedNotification("Asep's iPhone", [@"C:\temp\photo.jpg"]);
+var multiSentNote = AirDropTransferHelper.FormatSendCompletedNotification("Asep's iPhone", [@"C:\a\1.shortcut", @"C:\a\2.shortcut", @"C:\a\3.png"]);
+Check(singleSentNote.Title == "Sent to Asep's iPhone" && singleSentNote.Body.Contains("photo.jpg") &&
+      multiSentNote.Title == "Sent 3 files to Asep's iPhone" && multiSentNote.Body.Contains("+1 more"),
+    "FormatSendCompletedNotification formats single and multi-file acknowledgments");
 
 // 6. WifiCompatibility rules (supported, limited/on-demand, shared-ID overrides, incompatible, Ethernet/WWAN filtering)
 Check(WifiCompatibility.ClassifyCard(new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Killer(R) Wi-Fi 6E AX1650i")).Level == WifiSupportLevel.Supported,

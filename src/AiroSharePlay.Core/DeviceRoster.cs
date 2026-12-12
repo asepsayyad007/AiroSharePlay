@@ -52,7 +52,23 @@ public sealed class PeerDevice : INotifyPropertyChanged
     }
 
     public DateTime StaleSince { get; private set; }
+    public DateTime StatusHoldUntilUtc { get; private set; }
     public string Subtitle => string.IsNullOrWhiteSpace(Model) ? "Apple AirDrop" : Model;
+
+    public void SetStickyStatus(string status, TimeSpan holdDuration)
+    {
+        StatusHoldUntilUtc = DateTime.UtcNow + holdDuration;
+        Status = status;
+    }
+
+    internal void ResetExpiredStickyStatus(DateTime nowUtc)
+    {
+        if (!Busy && StatusHoldUntilUtc > DateTime.MinValue && nowUtc >= StatusHoldUntilUtc)
+        {
+            StatusHoldUntilUtc = DateTime.MinValue;
+            Status = "Click or drop files to send";
+        }
+    }
 
     public void MarkStale()
     {
@@ -134,15 +150,19 @@ public static class PeerRosterLogic
         existing.Name = string.IsNullOrWhiteSpace(name) ? "Apple Device" : name;
         existing.Model = model;
         existing.ClearStale();
-        if (!existing.Busy) existing.Status = "Click or drop files to send";
+        if (!existing.Busy && DateTime.UtcNow >= existing.StatusHoldUntilUtc)
+            existing.Status = "Click or drop files to send";
         return existing;
     }
 
     public static void SweepStale(IList<PeerDevice> list, TimeSpan maxAge)
     {
-        var cutoff = DateTime.UtcNow - maxAge;
+        var now = DateTime.UtcNow;
+        var cutoff = now - maxAge;
         foreach (var item in list.Where(p => p.Stale && !p.Busy && p.StaleSince < cutoff).ToList())
             list.Remove(item);
+        foreach (var item in list)
+            item.ResetExpiredStickyStatus(now);
     }
 }
 
@@ -188,6 +208,25 @@ public static class AirDropTransferHelper
             ? "Auto-accepting into your save folder."
             : "Click to open AiroSharePlay and Accept or Decline.";
         return ($"Incoming AirDrop from {who}", $"{item}{sizePart} — {action}");
+    }
+
+    public static string SummarizeItems(IReadOnlyList<string> paths)
+    {
+        if (paths is null || paths.Count == 0) return "files";
+        var names = paths.Select(Path.GetFileName).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray();
+        if (names.Length == 0) return paths.Count == 1 ? "1 item" : $"{paths.Count} items";
+        if (names.Length == 1) return names[0]!;
+        if (names.Length <= 2) return $"{names[0]}, {names[1]}";
+        return $"{names[0]}, {names[1]} +{names.Length - 2} more";
+    }
+
+    public static (string Title, string Body) FormatSendCompletedNotification(string peerName, IReadOnlyList<string> files)
+    {
+        var who = string.IsNullOrWhiteSpace(peerName) ? "Apple Device" : peerName;
+        var summary = SummarizeItems(files);
+        if (files is null || files.Count <= 1)
+            return ($"Sent to {who}", $"{summary} was delivered via AirDrop.");
+        return ($"Sent {files.Count} files to {who}", $"Delivered {summary} via AirDrop.");
     }
 
     public static string FormatByteSize(long bytes) => bytes switch

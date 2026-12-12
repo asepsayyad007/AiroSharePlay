@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         if (_stagedFiles.Count == 0)
         {
             StagedTitle.Text = "Drop files here or press Ctrl+V";
-            StagedHint.Text = "Then click any nearby Apple device below to send wirelessly.";
+            StagedHint.Text = "1. Set iPhone AirDrop to Everyone for 10 Minutes  ·  2. Click your iPhone below to send.";
             return;
         }
         StagedTitle.Text = _stagedFiles.Count == 1
@@ -229,6 +229,32 @@ public partial class MainWindow : Window
             : $"{_stagedFiles.Count} items ready to send";
         StagedHint.Text = string.Join(", ", _stagedFiles.Select(Path.GetFileName).Take(4));
     }
+
+    public void ClearStagedFiles()
+    {
+        _stagedFiles.Clear();
+        UpdateStagedBanner();
+    }
+
+    public void ShowSendStatus(string tone, string title, string detail)
+    {
+        var (bgKey, borderKey) = tone switch
+        {
+            "Success" => ("SuccessSubtle", "Success"),
+            "Danger" => ("DangerSubtle", "Danger"),
+            "Warning" => ("CardAltBg", "Warning"),
+            _ => ("AccentSubtle", "Accent"),
+        };
+        SendStatusBanner.SetResourceReference(Border.BackgroundProperty, bgKey);
+        SendStatusBanner.SetResourceReference(Border.BorderBrushProperty, borderKey);
+        SendStatusTitle.Text = title;
+        SendStatusDetail.Text = detail;
+        SendStatusBanner.Visibility = Visibility.Visible;
+    }
+
+    public void HideSendStatus() => SendStatusBanner.Visibility = Visibility.Collapsed;
+
+    void DismissSendStatus_Click(object sender, RoutedEventArgs e) => HideSendStatus();
 
     public void SelectNearbyTab()
     {
@@ -303,9 +329,16 @@ public partial class MainWindow : Window
 
     void StagePaths(IEnumerable<string> paths)
     {
+        bool added = false;
         foreach (var p in paths.Where(x => File.Exists(x) || Directory.Exists(x)))
+        {
             if (!_stagedFiles.Contains(p, StringComparer.OrdinalIgnoreCase))
+            {
                 _stagedFiles.Add(p);
+                added = true;
+            }
+        }
+        if (added) HideSendStatus();
         UpdateStagedBanner();
     }
 
@@ -315,11 +348,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) == true) StagePaths(dlg.FileNames);
     }
 
-    void ClearFiles_Click(object sender, RoutedEventArgs e)
-    {
-        _stagedFiles.Clear();
-        UpdateStagedBanner();
-    }
+    void ClearFiles_Click(object sender, RoutedEventArgs e) => ClearStagedFiles();
 
     void ScanNearby_Click(object sender, RoutedEventArgs e)
     {
@@ -399,7 +428,9 @@ public partial class MainWindow : Window
             StagePaths(dlg.FileNames);
         }
         if (_stagedFiles.Count == 0) return;
-        _app.SendFilesToPeer(peerId, _stagedFiles.ToArray());
+        var batch = _stagedFiles.ToArray();
+        if (_app.SendFilesToPeer(peerId, batch))
+            ClearStagedFiles();
     }
 
     void AcceptOffer_Click(object sender, RoutedEventArgs e)

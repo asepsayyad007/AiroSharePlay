@@ -125,6 +125,19 @@
               </DockPanel>
             </Border>
 
+            <!-- Outgoing Send Progress / Acknowledgment Banner -->
+            <Border x:Name="SendStatusBanner" Background="{DynamicResource SuccessSubtle}" BorderBrush="{DynamicResource Success}"
+                    BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,0,10" Visibility="Collapsed">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="Dismiss"
+                        VerticalAlignment="Center" Margin="10,0,0,0" Click="DismissSendStatus_Click"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="SendStatusTitle" Text="" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="SendStatusDetail" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
             <!-- Nearby Devices Header -->
             <DockPanel Margin="2,4,2,10">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

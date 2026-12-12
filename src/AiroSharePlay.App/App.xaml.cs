@@ -353,13 +353,16 @@ public partial class App : Application
                 var peerId = !string.IsNullOrWhiteSpace((string?)o["peer"]) ? (string)o["peer"]! : (job?.PeerId ?? "");
                 var peer = Peers.FirstOrDefault(p => p.Id == peerId);
                 var peerName = peer?.Name ?? job?.PeerName ?? "Mobile user";
+                var files = job?.Files ?? [];
+                var summary = AirDropTransferHelper.SummarizeItems(files);
+                var countLabel = files.Length > 1 ? $"{files.Length} files" : summary;
 
                 if (state is "asking" or "sending" or "finishing")
                 {
+                    var pct = AirDropTransferHelper.ComputeProgressPercent((long?)o["done"], (long?)o["total"], (double?)o["percent"]);
                     if (peer is not null)
                     {
                         peer.Busy = true;
-                        var pct = AirDropTransferHelper.ComputeProgressPercent((long?)o["done"], (long?)o["total"], (double?)o["percent"]);
                         peer.Progress = pct ?? 0;
                         peer.Status = state switch
                         {
@@ -368,21 +371,52 @@ public partial class App : Application
                             _ => $"Sending {peer.Progress:0}%",
                         };
                     }
+                    var bannerTitle = state switch
+                    {
+                        "asking" => $"Waiting for {peerName} to accept...",
+                        "finishing" => $"Finishing transfer to {peerName}...",
+                        _ => $"Sending {countLabel} to {peerName} ({(pct ?? 0):0}%)...",
+                    };
+                    _mainWindow?.ShowSendStatus("Accent", bannerTitle, summary);
                     break;
                 }
 
                 _sendJobs.Remove(id);
+                if (state is "done" or "sent")
+                {
+                    if (peer is not null)
+                    {
+                        peer.Busy = false;
+                        peer.Progress = 0;
+                        peer.SetStickyStatus(files.Length > 1 ? $"Sent {files.Length} files!" : "Sent!", TimeSpan.FromSeconds(7));
+                    }
+                    Service.TransferDone();
+                    _mainWindow?.ShowSendStatus("Success",
+                        $"Sent {countLabel} to {peerName}",
+                        $"{summary} delivered via AirDrop ({DateTime.Now:HH:mm:ss}).");
+                    NotifySentCompleted(peerName, files);
+                    break;
+                }
+
                 if (peer is not null)
                 {
                     peer.Busy = false;
                     peer.Progress = 0;
-                    peer.Status = state is "done" or "sent" ? "Sent!"
-                        : state is "declined" or "refused" ? "Declined"
-                        : $"Transfer {state}";
+                    peer.SetStickyStatus(state switch
+                    {
+                        "declined" or "refused" => "Declined",
+                        "cancelled" => "Cancelled",
+                        _ => $"Transfer {state}",
+                    }, TimeSpan.FromSeconds(5));
                 }
                 Service.TransferDone();
 
                 var (canRetry, title, prompt) = AirDropTransferHelper.DescribeSendFailure(state, reason, peerName, detail);
+                var failTone = state == "failed" ? "Danger" : "Warning";
+                var failDetail = string.IsNullOrWhiteSpace(detail) ? summary : detail;
+                _mainWindow?.ShowSendStatus(failTone,
+                    state is "declined" or "refused" ? $"{peerName} declined the transfer" : $"Transfer to {peerName} {state}",
+                    failDetail);
                 if (canRetry)
                 {
                     var retryJob = job;
@@ -705,29 +739,50 @@ public partial class App : Application
         AirDrop.Look(true);
     }
 
-    public void SendFilesToPeer(string peerId, string[] files)
+    public bool SendFilesToPeer(string peerId, string[] files)
     {
-        if (files.Length == 0) return;
-        var txId = Guid.NewGuid().ToString("N")[..8];
+        if (files.Length == 0) return false;
         var peer = Peers.FirstOrDefault(p => p.Id == peerId);
+        if (peer is { Busy: true }) return false;
+        var txId = Guid.NewGuid().ToString("N")[..8];
+        var peerName = peer?.Name ?? "Mobile user";
         var filesCopy = files.ToArray();
-        _sendJobs[txId] = new SendJob(txId, peerId, peer?.Name ?? "Mobile user", filesCopy);
+        var summary = AirDropTransferHelper.SummarizeItems(filesCopy);
+        var countLabel = filesCopy.Length > 1 ? $"{filesCopy.Length} files" : summary;
+
+        _sendJobs[txId] = new SendJob(txId, peerId, peerName, filesCopy);
         if (peer is not null)
         {
             peer.Busy = true;
             peer.Progress = 0;
             peer.Status = "Preparing...";
         }
+        _mainWindow?.ShowSendStatus("Accent", $"Sending {countLabel} to {peerName}...", $"Preparing {summary}");
         if (!AirDrop.SendFiles(txId, peerId, filesCopy))
         {
             _sendJobs.Remove(txId);
             if (peer is not null)
             {
                 peer.Busy = false;
-                peer.Status = "Failed to start send";
+                peer.SetStickyStatus("Failed to start", TimeSpan.FromSeconds(5));
             }
+            _mainWindow?.ShowSendStatus("Danger", $"Could not start send to {peerName}", "Check AirDrop readiness and try again.");
             AppLogger.Write("airdrop", "Failed to enqueue send");
+            return false;
         }
+        return true;
+    }
+
+    void NotifySentCompleted(string peerName, string[] files)
+    {
+        try
+        {
+            var (title, body) = AirDropTransferHelper.FormatSendCompletedNotification(peerName, files);
+            _lastBalloonTab = "nearby";
+            _tray?.ShowBalloonTip(5000, title, body, Forms.ToolTipIcon.Info);
+            System.Media.SystemSounds.Asterisk.Play();
+        }
+        catch { }
     }
 
     void NotifyIncomingFile(string sender, string summary, long? totalBytes, bool autoAccept)
@@ -911,6 +966,9 @@ public partial class App : Application
         WifiCompatibility = Core.WifiCompatibility.Evaluate([new RawPnpDevice(@"PCI\VEN_8086&DEV_7A70\3&1", "Killer(R) Wi-Fi 6E AX1650i")]);
         mw.RefreshSettingsUi();
         mw.RefreshStatus();
+        mw.ShowSendStatus("Accent", "Sending 2 files...", "Send to PC.shortcut, Copy from PC.shortcut");
+        mw.ShowSendStatus("Success", "Sent 2 files to Test iPhone", "Send to PC.shortcut, Copy from PC.shortcut delivered.");
+        mw.ClearStagedFiles();
         mw.SelectClipboardTab();
         mw.RefreshClipboardUi();
         mw.ToggleManualShortcutDetails(true);
