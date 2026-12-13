@@ -26,10 +26,39 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/latest"><strong>Latest Release Page (v1.0.25)</strong></a> ·
-  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe"><strong>Download Windows Installer (.exe)</strong></a> ·
-  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Portable-v1.0.25-win-x64.exe"><strong>Download Portable (.exe)</strong></a>
+  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe">
+    <img src="https://img.shields.io/badge/Download%20Installer-v1.0.25%20(.exe)-4F8BFF?style=for-the-badge&logo=windows" alt="Download Windows Installer">
+  </a>
+  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Portable-v1.0.25-win-x64.exe">
+    <img src="https://img.shields.io/badge/Download%20Portable-v1.0.25%20(.exe)-1E293B?style=for-the-badge&logo=windows" alt="Download Portable EXE">
+  </a>
+  <a href="https://github.com/asepsayyad007/AiroSharePlay/releases/latest">
+    <img src="https://img.shields.io/badge/Release%20Page-Latest%20Build-6C5CE7?style=for-the-badge&logo=github" alt="Latest Release Page">
+  </a>
 </p>
+
+---
+
+## Download (Latest Build: `v1.0.25`)
+
+> [!TIP]
+> **Quick Download:** Get the **[Windows Setup Installer (`AiroSharePlay-Setup-v1.0.25-win-x64.exe`)](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe)** *(recommended for most users)* or browse all assets and release notes on the **[Latest Release Page](https://github.com/asepsayyad007/AiroSharePlay/releases/latest)**.
+
+| Package | Direct Download (`v1.0.25`) | Best For | What's Included |
+| :--- | :--- | :--- | :--- |
+| **Setup Installer** *(Recommended)* | [**Download Installer (`.exe`)**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe) | Most users | Installs to `C:\Program Files\AiroSharePlay`, registers & starts `AiroSharePlayService`, trusts & adds `winawdl_regproxy.inf`, creates `tap0901`, configures Windows Firewall (`AirDrop`, `AirPlay`, `mDNS`, `Clipboard` & `Python`), bundles `shortcuts/` & `docs/`, adds Start Menu/Desktop shortcuts & clean uninstaller. |
+| **Portable Single EXE** | [**Download Portable (`.exe`)**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Portable-v1.0.25-win-x64.exe) | Zero-install portability | Self-extracting single `.exe` (`%LOCALAPPDATA%\AiroSharePlay\portable-v1.0.25`). AirPlay & Wi-Fi Clipboard work immediately; click **Enable AirDrop Service** once (UAC) to stage `C:\ProgramData\AiroSharePlay\Service` and provision driver trust, TAP adapter & firewall rules. |
+| **Standalone ZIP** | [**Download Archive (`.zip`)**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-v1.0.25-win-x64.zip) | Manual extraction | Full standalone folder alongside `shortcuts/`, `docs/`, `README.md`, and `SHA256SUMS.txt`. |
+
+<details>
+<summary>Verify Download Checksum (PowerShell)</summary>
+
+```powershell
+Get-FileHash .\AiroSharePlay-Setup-v1.0.25-win-x64.exe -Algorithm SHA256
+# Compare against SHA256SUMS.txt on https://github.com/asepsayyad007/AiroSharePlay/releases/latest
+```
+
+</details>
 
 ---
 
@@ -58,27 +87,6 @@
 - **Themes & Shell:** Dark, Light, and Follow-Windows theme switching with Windows 11 DWM title-bar styling.
 - **Single-Instance & System Tray:** Re-launching brings the active window to front immediately; clean tray **Quit** returns the Wi-Fi card back to Windows' vendor driver.
 - **About Page:** Built-in developer profile, release links, and stack overview.
-
----
-
-## Download & Installation
-
-Download the latest build (`v1.0.25`) directly below or open the **[Latest Release Page](https://github.com/asepsayyad007/AiroSharePlay/releases/latest)**:
-
-- **Direct Installer Download (`v1.0.25` Recommended):** [`AiroSharePlay-Setup-v1.0.25-win-x64.exe`](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe)
-- **Latest Build Release Page:** [github.com/asepsayyad007/AiroSharePlay/releases/latest](https://github.com/asepsayyad007/AiroSharePlay/releases/latest)
-
-| Edition | Direct Download (`v1.0.25`) | Best For | What It Does |
-| :--- | :--- | :--- | :--- |
-| **Setup Installer** *(Recommended)* | [**Download `.exe`**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Setup-v1.0.25-win-x64.exe) | Most users | Installs to `C:\Program Files\AiroSharePlay`, registers & starts `AiroSharePlayService`, trusts & adds `winawdl_regproxy.inf`, creates a dedicated `tap0901` adapter, configures Windows Firewall rules (AirDrop, AirPlay, mDNS, Clipboard & Python), creates Start Menu/Desktop shortcuts, and registers clean uninstallation. |
-| **Portable Single EXE** | [**Download `.exe`**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-Portable-v1.0.25-win-x64.exe) | Zero-install portability | Self-extracting single executable (`%LOCALAPPDATA%\AiroSharePlay\portable-*`). AirPlay & Wi-Fi Clipboard work immediately; click **Enable AirDrop Service** once (UAC) to stage the service into ACL-protected `C:\ProgramData\AiroSharePlay\Service` and provision driver trust, TAP adapter & firewall rules cleanly. |
-| **Standalone ZIP** | [**Download `.zip`**](https://github.com/asepsayyad007/AiroSharePlay/releases/download/v1.0.25/AiroSharePlay-v1.0.25-win-x64.zip) | Manual inspection / unzip | Full standalone release directory alongside `shortcuts/`, `docs/`, and `SHA256SUMS.txt`. |
-
-### Verify Checksums (PowerShell)
-```powershell
-Get-FileHash .\AiroSharePlay-Setup-v1.0.25-win-x64.exe -Algorithm SHA256
-# Compare against SHA256SUMS.txt on the Latest Release page
-```
 
 ---
 
